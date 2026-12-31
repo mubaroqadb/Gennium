@@ -101,11 +101,15 @@ impl App {
         let Some(i) = &self.intro else { return };
         let (step, t) = (i.step, i.since.elapsed().as_secs_f32());
         let (w, h) = (buf.w, buf.h);
-        self.prepare_wall(buf.dc, w, h);
         let c = Canvas::new(buf);
         let all = rect(0, 0, w, h);
         c.fill(&all, look::DEEP);
-        if let Some((_, sf)) = &self.wall {
+        if self.land() {
+            self.paint_land(&c, &all, true);
+        } else {
+            self.prepare_wall(buf.dc, w, h);
+        }
+        if let Some((_, sf)) = self.wall.as_ref().filter(|_| !self.land()) {
             if sf.w == w && sf.h == h { sf.copy_to(buf.dc, 0, 0) } else { sf.stretch_to(buf.dc, 0, 0, w, h) }
         }
         let dpi = self.dpi;

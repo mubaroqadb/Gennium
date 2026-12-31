@@ -36,6 +36,8 @@ mod intro;
 #[path = "shop_page.rs"]
 #[cfg_attr(target_os = "linux", allow(dead_code))] // its web engine cannot run extensions yet
 mod shop_page;
+#[path = "finder.rs"]
+mod finder;
 #[path = "rail.rs"]
 mod rail;
 #[path = "ui.rs"]
@@ -391,7 +393,6 @@ pub enum Modal {
     AskFolder(String),
     AskNotes(engine::NoteAsk, String),
     NotesOff,
-    WallMenu,
     ImportMenu,
     ImportFile,
     ImportPass,
@@ -444,8 +445,8 @@ pub const SEEK_ID: i32 = 2;
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Hit {
     Tab(u64), TabClose(u64), TabAudio(u64), NewTab, Side, Back, Forward, Reload, Home, Star, Reader, Translate, Media, Menu, Omni, Lock, Tool(u8),
-    Mark(usize), Folder(usize), MoreMarks(usize), Wall, Row(usize), RowDel(usize), ClearHistory, AddMark, Seek, SeekClear, Bar,
-    Close, Max, Min, Meter, Carbon, Burn, Prefs, Command, Shield, Nav(usize), Set(u8, u8), Group(u8),
+    Mark(usize), Folder(usize), MoreMarks(usize), Row(usize), RowDel(usize), ClearHistory, AddMark, Seek, SeekClear, Bar,
+    Close, Max, Min, Meter, Carbon, Burn, Prefs, Command, Found(usize), Shield, Nav(usize), Set(u8, u8), Group(u8),
     Downloads, PickDns, Bare, Upgrade, NoNews, Dl(usize, u8), Ext(usize, u8), Shop(usize), Intro(u8),
 }
 
@@ -604,7 +605,7 @@ fn colors(dark: bool, black: bool) -> Colors {
 /// Height of the notification card below the toolbar.
 const NOTICE: i32 = 66;
 
-struct Fonts { ui: Font, semi: Font, title: Font, hello: Font, big: Font, bold: Font, small: Font, icon: Font, clock: Font, head: Font, tiny: Font }
+struct Fonts { ui: Font, semi: Font, title: Font, hello: Font, big: Font, bold: Font, small: Font, icon: Font, clock: Font, head: Font, tiny: Font, find: Font }
 
 impl Fonts {
     fn new(d: i32) -> Self {
@@ -620,6 +621,7 @@ impl Fonts {
             icon: Font::new(s(14), 400, true),
             clock: Font::new(s(88), 300, false),
             tiny: Font::new(s(10), 400, true),
+            find: Font::new(s(19), 400, false),
             head: Font::new(s(26), 350, false),
         }
     }
@@ -694,7 +696,9 @@ pub struct App {
     scroll: i32,
     typed: bool,
     shown_url: (u64, String),
-    sugg: Vec<Bookmark>,
+    sugg: Vec<finder::Found>,
+    /// What the list of a new tab was made for: the tab, whether nothing is typed, and how much there is to list.
+    sugg_for: (u64, bool, usize, usize, u32),
     /// The last text typed in the address box, without the part Gennium added.
     last_typed: String,
     /// The completed text in the address box, and the address it opens.
@@ -702,6 +706,8 @@ pub struct App {
     /// Which of the user's own search engines the dialog is about; none for a new one.
     search_for: Option<usize>,
     sugg_sel: i32,
+    /// The address box is the large one of a new tab.
+    edit_big: bool,
     minimized: bool,
     page_full: bool,
     user_full: bool,
@@ -747,8 +753,6 @@ pub struct App {
     carbon_saved: Instant,
     /// What the two meters in the toolbar say, the size of the interface, and how wide that makes them.
     meters: ((String, String, i32, u32), (i32, i32)),
-    /// How strongly the planet of the first wallpaper glows, 0 to 4.
-    glow_at: i32,
     /// Memory use in MB when the meter was last drawn because of it, and at the last look.
     meter_at: (u64, u64),
     /// The bar is shown temporarily in full screen because the cursor touched the top edge.
@@ -918,10 +922,12 @@ impl App {
             typed: false,
             shown_url: (0, "\0".into()),
             sugg: vec![],
+            sugg_for: Default::default(),
             last_typed: String::new(),
             fill: None,
             search_for: None,
             sugg_sel: -1,
+            edit_big: false,
             minimized: false,
             page_full: false,
             user_full: false,
@@ -954,7 +960,6 @@ impl App {
             carbon: carbon::Log::new(days),
             carbon_saved: Instant::now(),
             meters: Default::default(),
-            glow_at: 0,
             meter_at: (0, 0),
             peek: false,
             timers: (false, false),
@@ -1110,7 +1115,8 @@ impl App {
     }
     fn set_edit_font(&self) {
         unsafe {
-            SendMessageW(self.edit, WM_SETFONT, Some(WPARAM(self.fonts.bold.0 .0 as usize)), Some(LPARAM(1)));
+            let font = if self.edit_big { &self.fonts.find } else { &self.fonts.bold };
+            SendMessageW(self.edit, WM_SETFONT, Some(WPARAM(font.0 .0 as usize)), Some(LPARAM(1)));
             SendMessageW(self.seek_box, WM_SETFONT, Some(WPARAM(self.fonts.bold.0 .0 as usize)), Some(LPARAM(1)));
         }
     }
@@ -2654,20 +2660,22 @@ impl App {
             Ev::UrlTyped => {
                 self.typed = true;
                 let t = self.edit_text();
-                self.sugg = suggest(&t, &self.marks, &self.history, 7);
                 // Only after one more letter at the end: never while erasing, and not for pasted text.
                 let more = t.strip_prefix(self.last_typed.as_str()).is_some_and(|x| x.chars().count() == 1);
                 self.fill = if more && !self.set.no_complete { store::complete(&t, &self.marks, &self.history) } else { None };
-                self.last_typed = t;
+                self.last_typed = t.clone();
                 if let Some((full, _)) = self.fill.clone() {
                     self.set_edit(&full);
                     // The added part is selected, so the next letter replaces it.
                     let _ = unsafe { SendMessageW(self.edit, 0x00B1, Some(WPARAM(self.last_typed.len())), Some(LPARAM(full.len() as isize))) };
                 }
-                self.sugg_sel = -1;
+                self.sugg = self.look_for(&t, self.fill.as_ref().map(|f| f.1.clone()));
+                // The Enter key does what the first row says.
+                self.sugg_sel = if t.trim().is_empty() { -1 } else { 0 };
                 self.show_suggest();
-                paint = false;
+                paint = self.cur().page == Page::Home;
             }
+            Ev::UrlEnter if self.sugg_sel >= 0 && self.sugg.get(self.sugg_sel as usize).is_some_and(|f| !matches!(f.what, finder::What::Go(_))) => self.take(self.sugg_sel as usize),
             Ev::UrlEnter => {
                 let t = self.edit_text();
                 if !t.trim().is_empty() {
@@ -2789,22 +2797,16 @@ impl App {
             Ev::UrlArrow(d) => {
                 if !self.sugg.is_empty() {
                     let n = self.sugg.len() as i32;
+                    self.unfill();
                     self.sugg_sel = if self.sugg_sel < 0 && d < 0 { n - 1 } else { (self.sugg_sel + d).rem_euclid(n) };
-                    let u = self.sugg[self.sugg_sel as usize].url.clone();
-                    self.set_edit(&u);
-                    unsafe {
-                        SendMessageW(self.edit, 0x00B1, Some(WPARAM(u.len())), Some(LPARAM(u.len() as isize)));
-                        let _ = InvalidateRect(Some(self.popup), None, false);
-                    }
+                    let _ = unsafe { InvalidateRect(Some(self.popup), None, false) };
                 }
-                paint = false;
+                paint = self.cur().page == Page::Home;
             }
             Ev::UrlBlur => self.hide_suggest(),
             Ev::SuggestClick(y) => {
-                let i = (y / self.s(ui::SUGG_ROW)).max(0) as usize;
-                if let Some(b) = self.sugg.get(i) {
-                    let u = b.url.clone();
-                    self.navigate(&u);
+                if let Some(i) = self.found_rows(false).iter().position(|r| (r.1..r.1 + r.2).contains(&y)) {
+                    self.take(i);
                 }
             }
             // Where to save it has been answered when this is only another try.
@@ -3273,11 +3275,6 @@ impl App {
             changed |= show;
         }
         changed |= self.count_carbon(false);
-        // The glow only changes on a clear shift, so that the wallpaper is not repainted back and forth.
-        let level = self.heat() * 4.0;
-        if (level - self.glow_at as f32).abs() > 0.65 {
-            self.glow_at = level.round() as i32;
-        }
         let total = self.mem_total();
         if let Some((before, saved, at)) = &mut self.doused {
             // On macOS the round before this one has let the tabs go.
@@ -3549,11 +3546,21 @@ impl App {
                 t.seen = Instant::now();
             }
         }
-        let o = self.omni_rect(r.right);
-        let h = self.s(19);
-        let reserve = self.s(34) + self.omni_icons();
-        let w = (o.right - o.left - reserve - self.offer_w).max(0);
-        let x = side_x(o.left + self.s(34), w, r.right);
+        let home = self.tabs[self.active].page == Page::Home;
+        self.sync_rest();
+        if home != std::mem::replace(&mut self.edit_big, home) {
+            self.set_edit_font();
+        }
+        let (o, h, x, w) = if home {
+            let b = self.home_box();
+            // While it is empty, only as wide as the cursor: the hint beside it is painted by the page.
+            let w = if self.edit_text().is_empty() { self.s(8) } else { b.right - b.left - self.s(76) };
+            (b, self.s(26), self.content.left + b.left + self.s(54), w)
+        } else {
+            let o = self.omni_rect(r.right);
+            (o, self.s(19), o.left + self.s(34), (o.right - o.left - self.s(34) - self.omni_icons() - self.offer_w).max(0))
+        };
+        let x = side_x(x, w, r.right);
         unsafe {
             let _ = SetWindowPos(self.edit, None, x, o.top + (o.bottom - o.top - h) / 2, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
             let want = !self.bar_hidden() && !self.resting();
@@ -3715,6 +3722,9 @@ impl App {
     }
 
     fn show_suggest(&mut self) {
+        if self.cur().page == Page::Home {
+            return; // the list is a part of the page
+        }
         if self.sugg.is_empty() {
             self.hide_suggest();
             return;
@@ -3725,7 +3735,7 @@ impl App {
             let o = self.omni_rect(r.right);
             let mut p = POINT { x: side_x(o.left, o.right - o.left, r.right), y: o.bottom + self.s(2) };
             let _ = ClientToScreen(self.hwnd, &mut p);
-            let h = self.s(ui::SUGG_ROW) * self.sugg.len() as i32;
+            let h = self.found_height(false);
             let _ = SetWindowPos(self.popup, Some(HWND_TOP), p.x, p.y, o.right - o.left, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
             let _ = InvalidateRect(Some(self.popup), None, false);
         }
@@ -3733,6 +3743,7 @@ impl App {
 
     fn hide_suggest(&mut self) {
         self.sugg.clear();
+        self.sugg_for = Default::default();
         self.sugg_sel = -1;
         let _ = unsafe { ShowWindow(self.popup, SW_HIDE) };
     }
@@ -3970,7 +3981,6 @@ impl App {
             Hit::Translate => self.modals.push(Modal::TranslateMenu),
             Hit::Media => self.command(Cmd::Media),
             Hit::Menu => self.modals.push(Modal::MainMenu),
-            Hit::Wall => self.modals.push(Modal::WallMenu),
             Hit::ClearHistory => self.modals.push(Modal::ConfirmClearHistory),
             Hit::AddMark => self.open_add_mark(),
             Hit::Group(g) => self.handle(Ev::Collapse(g)),
@@ -3989,6 +3999,7 @@ impl App {
             Hit::Burn => self.command(Cmd::Burn),
             Hit::Prefs => self.toggle_page(Page::Settings),
             Hit::Command => self.focus_url(),
+            Hit::Found(i) => self.take(i),
             Hit::Shield => self.handle(Ev::Section(ui::PRIVACY)),
             Hit::Nav(i) => {
                 self.section = i;

@@ -31,13 +31,7 @@ pub const fn ink(dark: bool) -> u32 {
 /// Behind the first letter of a site that has no icon.
 pub const LETTERS: [u32; 10] = [0x1a6065, 0x8a5a0c, 0x35608f, 0x8a3b4a, 0x4d6b2a, 0x5d4f92, 0x9a4a24, 0x2b6b4f, 0x4b5f6b, 0x7a4678];
 
-/// Search box, tiles, and buttons on the wallpaper, and quiet text there.
-pub const BOX: u32 = 0xff06_2530;
-pub const TILE: u32 = 0xff0a_303b;
-pub const CHIP: u32 = 0xe604_1a26;
 pub const SOFT: u32 = 0xa9c4c0;
-/// Shadow of text on the wallpaper, and what shows before the wallpaper is painted.
-pub const SHADOW: u32 = 0x020c14;
 pub const DEEP: u32 = 0x041420;
 pub const VEIL: u32 = 0x020c14;
 pub const RISE: u32 = 0x042631;

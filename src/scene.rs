@@ -7,8 +7,7 @@ pub const NAMES: [&str; 6] = ["Semesta", "Badai", "Aurora", "Batik Langit", "Sam
 
 #[path = "sky.rs"]
 mod sky;
-/// The first scene lives: it changes with the memory in use and the time of day.
-use sky::{badai as second, semesta as living};
+use sky::badai;
 
 pub fn hash(x: i32, y: i32) -> f32 {
     let mut h = (x as u32).wrapping_mul(374_761_393) ^ (y as u32).wrapping_mul(668_265_263);
@@ -74,16 +73,6 @@ pub fn stars(x: f32, y: f32, density: f32) -> f32 {
 /// Height of a ridge at x; the larger `rough`, the more jagged.
 pub fn ridge(x: f32, seed: f32, base: f32, amp: f32, scale: f32) -> f32 {
     base - amp * fbm(x * scale + seed, seed * 1.7, 5)
-}
-
-/// Time of day for the sky: 0 morning, 1 noon, 2 evening, 3 night.
-pub fn phase(hour: u16) -> usize {
-    match hour {
-        5..=9 => 0,
-        10..=15 => 1,
-        16..=18 => 2,
-        _ => 3,
-    }
 }
 
 /// Curtains of aurora over a lake, complete with their reflection.
@@ -194,12 +183,11 @@ fn nebula(x: f32, y: f32, ar: f32) -> Rgb {
     mix(c, [0.0, 0.0, 0.02], v.min(0.7))
 }
 
-/// Paint a scene into 0x00RRGGBB pixels. `heat`, `phase`, and `room` are only used by the first scene; `room` is the half
-/// width of the texts in the middle, as a part of the height, that its planet leaves free.
-pub fn render(scene: usize, heat: f32, phase: usize, room: f32, w: usize, h: usize) -> Vec<u32> {
-    let still = [second, second, aurora, batik, samudra, nebula][scene.min(NAMES.len() - 1)];
+/// Paint a scene into 0x00RRGGBB pixels. The first one is no picture: it is drawn with the page, see `App::paint_land`.
+pub fn render(scene: usize, w: usize, h: usize) -> Vec<u32> {
+    let still = [badai, aurora, batik, samudra, nebula][scene.clamp(1, NAMES.len() - 1) - 1];
     let (k, ar) = (1.0 / h as f32, w as f32 / h as f32);
-    paint(w, h, move |x, y| if scene == 0 { living(x * k, y * k, ar, heat, phase, room) } else { still(x * k, y * k, ar) })
+    paint(w, h, move |x, y| still(x * k, y * k, ar))
 }
 
 /// The color of every pixel as `f` tells it, split over several threads.
@@ -250,16 +238,13 @@ mod tests {
     fn semua_adegan_bisa_dilukis() {
         for i in 0..NAMES.len() {
             for (w, h) in [(1, 1), (64, 40), (7, 300)] {
-                let p = render(i, 0.5, 3, 0.0, w, h);
+                let p = render(i, w, h);
                 assert_eq!(p.len(), w * h);
             }
-            let p = render(i, 0.5, 3, 0.0, 160, 90);
+            let p = render(i, 160, 90);
             assert!(p.iter().any(|c| *c != p[0]), "{} polos", NAMES[i]);
         }
-        assert!(render(0, 0.5, 3, 0.0, 0, 0).is_empty());
-        // Living Sky: heat and time of day really change the picture.
-        let k = render(0, 0.0, 3, 0.0, 160, 90);
-        assert!(k != render(0, 1.0, 3, 0.0, 160, 90) && k != render(0, 0.0, phase(12), 0.0, 160, 90));
+        assert!(render(0, 0, 0).is_empty());
     }
 
     /// Run with GENNIUM_PRATINJAU=folder to save BMP previews.
@@ -269,7 +254,7 @@ mod tests {
         let (w, h) = (960usize, 540usize);
         for (i, name) in NAMES.iter().enumerate() {
             let t = std::time::Instant::now();
-            let px = render(i, 0.5, 3, 0.0, w, h);
+            let px = render(i, w, h);
             println!("{name}: {:?}", t.elapsed());
             std::fs::write(std::path::Path::new(&dir).join(format!("tema{i}.bmp")), bmp(&px, w, h)).unwrap();
         }

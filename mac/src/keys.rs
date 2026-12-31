@@ -34,6 +34,12 @@ pub struct Act {
     also: &'static [u32],
 }
 
+impl Act {
+    pub fn command(&self) -> Cmd {
+        self.cmd
+    }
+}
+
 const fn act(id: &'static str, label: &'static str, cmd: Cmd, main: u32, also: &'static [u32]) -> Act {
     Act { id, label, cmd, main, also }
 }

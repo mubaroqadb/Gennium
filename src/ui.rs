@@ -35,7 +35,7 @@ pub const DNS: [(&str, &str, &str); 8] = [
 ];
 
 /// Sections of the settings: name, description, icon, and the title of the group that starts there.
-const SECTIONS: [(&str, &str, &str, &str); 10] = [
+pub(super) const SECTIONS: [(&str, &str, &str, &str); 10] = [
     ("Umum", "Bahasa, pencarian, dan browser default", "\u{E713}", "Sehari-hari"),
     ("Tampilan", "Wallpaper dan bentuk jendela", "\u{E790}", ""),
     ("Tab", "Susunan tab, tab yang tidur, dan Tab Meteor", "\u{E737}", ""),
@@ -98,12 +98,10 @@ pub(super) const TOOLS: [(&str, &str); 13] = [
     ("\u{E71B}", "Salin alamat"), ("\u{E714}", "Unduh media"), (look::LEAF, "Jejak karbon"),
 ];
 /// Parts of the start page that can be hidden. `Settings::home` depends on this order, so do not change it.
-const HOMES: [(&str, &str); 5] = [("\u{E823}", "Jam"), ("\u{E916}", "Format 12 jam"), ("\u{E77B}", "Sapaan dan tanggal"), ("\u{E734}", "Bookmark"), ("\u{E700}", "Tombol di bawah")];
-const CLOCK: usize = 0;
-const HALF: usize = 1;
-const HELLO: usize = 2;
-const TILES: usize = 3;
-const CHIPS: usize = 4;
+const HOMES: [(usize, &str, &str); 2] = [(TILES, "\u{E734}", "Bookmark"), (LATELY, "\u{E81C}", "Terakhir dibuka")];
+pub(super) const TILES: usize = 3;
+/// Shown unless its bit is set, so that it also appears for people who chose the parts earlier.
+pub(super) const LATELY: usize = 5;
 const FORWARD: usize = 0;
 const RELOAD: usize = 1;
 const HOME: usize = 2;
@@ -154,7 +152,6 @@ pub(super) const TWO_ROW: i32 = 46;
 /// Height of buttons and choices in such rows.
 pub(super) const KNOB: i32 = 30;
 /// Height of a suggestion below the address box.
-pub(super) const SUGG_ROW: i32 = 30;
 
 /// Height of a row in a menu, of a line between rows, and the room above and below all of them.
 const ROW: i32 = 28;
@@ -294,7 +291,7 @@ pub(super) fn toggles(s: &Settings) -> [bool; TOGGLES] {
 pub(super) const WINDOW_BUTTONS: usize = if cfg!(target_os = "macos") { 0 } else { 3 };
 
 /// How much was blocked. WebKitGTK blocks without telling, so there is no number for it.
-fn blocked(n: u64) -> String {
+pub(super) fn blocked(n: u64) -> String {
     if cfg!(target_os = "linux") { tr("Iklan dan pelacak diblokir").into() } else { trf("{} iklan dan pelacak diblokir", &[&n]) }
 }
 
@@ -401,8 +398,8 @@ impl App {
         (self.set.tools & 1 << i != 0) != matches!(i, MEDIA | CARBON)
     }
     /// Whether this part of the start page was chosen to be visible.
-    fn part(&self, i: usize) -> bool {
-        self.set.home & 1 << i != 0
+    pub(super) fn part(&self, i: usize) -> bool {
+        (self.set.home & 1 << i != 0) != (i == LATELY)
     }
     /// Additional buttons on the right. Narrow windows keep as many as fit beside a usable address box.
     fn extra_tools(&self, w: i32) -> Vec<usize> {
@@ -1039,15 +1036,19 @@ impl App {
 
         let o = self.omni_at(full_w);
         let focused = unsafe { GetFocus() } == self.edit;
-        if focused {
-            c.round(&inset(&o, -s(5)), s(22), 0x30 << 24 | ga & 0xffffff);
-            c.round(&inset(&o, -s(2)), s(19), ga);
+        // On a new tab the box is on the page.
+        let home = page == Page::Home;
+        if home {
+        } else if focused {
+            c.round(&inset(&o, -s(2)), s(10), ga);
         } else {
             let g = self.glow(Hit::Omni);
-            c.round(&inset(&o, -1), s(18), op(lerp(k.hover, ac, g * 0.6)));
+            c.round(&inset(&o, -1), s(9), op(lerp(k.hover, ac, g * 0.6)));
         }
-        c.round(&o, s(17), op(k.field));
-        self.hits.push((o, Hit::Omni));
+        if !home {
+            c.round(&o, s(8), op(k.field));
+            self.hits.push((o, Hit::Omni));
+        }
         let (g, fg) = match page {
             Page::Web if failed => ("\u{E7BA}", 0xffb03a),
             Page::Web if burn => ("\u{ECAD}", ac),
@@ -1058,7 +1059,7 @@ impl App {
         };
         if page == Page::Web && !failed && !url.starts_with("chrome-extension://") {
             self.button(&c, rect(o.left + s(5), o.top + s(3), s(28), s(28)), g, Hit::Lock, true, Some(fg));
-        } else {
+        } else if !home {
             c.text(g, &rect(o.left + s(9), o.top, s(22), s(34)), &self.fonts.icon, fg, CENTER);
         }
         if self.resting() {
@@ -1351,40 +1352,14 @@ impl App {
     // ---- start page ----
 
     /// The start page without a wallpaper: one flat color that follows the theme.
-    fn plain_wall(&self) -> bool {
+    pub(super) fn plain_wall(&self) -> bool {
         self.set.wallpaper == PLAIN
-    }
-
-    /// Wallpaper key; the first scene changes with the memory use and the time of day.
-    fn wall_key(&self) -> String {
-        if self.set.wallpaper == "tema:0" && self.set.live_wall {
-            let hour = unsafe { GetLocalTime() }.wHour;
-            return format!("tema:0|{}|{}|{}", self.glow_at, scene::phase(hour), self.sky_room());
-        }
-        if self.set.wallpaper == "tema:0" { format!("tema:0|2|3|{}", self.sky_room()) } else { self.set.wallpaper.clone() }
-    }
-
-    /// Half the width of the time and date, in steps of 40 points, so that the planet of the first scene stays clear of
-    /// them. The steps keep the picture from being painted again every minute.
-    fn sky_room(&self) -> i32 {
-        let dc = unsafe { GetDC(Some(self.hwnd)) };
-        let c = Canvas::measure(dc);
-        let mut w = 0;
-        if self.part(CLOCK) {
-            w = c.text_width("00:00", &self.fonts.clock) / 2 + if self.part(HALF) { self.s(68) } else { 0 };
-        }
-        if self.part(HELLO) || self.tabs[self.active].burn.is_some() {
-            w = w.max(c.text_width(&self.hello(), &self.fonts.bold) / 2);
-        }
-        drop(c);
-        unsafe { ReleaseDC(Some(self.hwnd), dc) };
-        if w == 0 { 0 } else { (w * 96 / self.dpi + 16) / 40 * 40 + 40 }
     }
 
     /// Prepare the wallpaper bitmap. Built-in themes are painted on another thread so that the interface does not
     /// stutter.
     pub(super) fn prepare_wall(&mut self, dc: HDC, w: i32, h: i32) {
-        let key = self.wall_key();
+        let key = self.set.wallpaper.clone();
         if self.wall.as_ref().is_some_and(|(k, s)| *k == key && s.w == w && s.h == h) {
             return;
         }
@@ -1396,169 +1371,21 @@ impl App {
             drop(c);
             self.wall = Some((key, sf));
         } else if self.painting.is_none() {
-            let mut p = key.strip_prefix("tema:").unwrap_or("0").split('|').map(|n| n.parse::<usize>().unwrap_or(0));
-            let (n, heat, phase) = (p.next().unwrap_or(0), p.next().unwrap_or(2), p.next().unwrap_or(3));
-            let room = self.s(p.next().unwrap_or(0) as i32) as f32 / h as f32;
+            let n = key.strip_prefix("tema:").and_then(|n| n.parse::<usize>().ok()).unwrap_or(1);
             if self.wall.is_none() {
                 // A version at one eighth of the size, ready in an instant, so that the screen is never empty.
                 let (sw, sh) = ((w / 8).max(1), (h / 8).max(1));
-                let px = scene::render(n, heat as f32 / 4.0, phase, room, sw as usize, sh as usize);
+                let px = scene::render(n, sw as usize, sh as usize);
                 self.wall = Some(("kecil".into(), Surface::from_pixels(dc, &px, sw, sh)));
             }
             let (tx, rx) = std::sync::mpsc::channel();
             self.painting = Some(rx);
             let hwnd = self.hwnd.0 as isize;
             std::thread::spawn(move || {
-                let px = scene::render(n, heat as f32 / 4.0, phase, room, w as usize, h as usize);
+                let px = scene::render(n, w as usize, h as usize);
                 let _ = tx.send((key, w, h, px));
                 let _ = unsafe { PostMessageW(Some(HWND(hwnd as _)), WM_SCENE, WPARAM(0), LPARAM(0)) };
             });
-        }
-    }
-
-    /// The line below the time: a greeting and the date, or the time left in a Meteor tab.
-    fn hello(&self) -> String {
-        let t = unsafe { GetLocalTime() };
-        match self.tabs[self.active].burn {
-            Some(end) => {
-                let left = end.saturating_duration_since(Instant::now()).as_secs();
-                trf("Tab Meteor  ·  habis terbakar dalam {} menit  ·  tanpa riwayat", &[&left.div_ceil(60)])
-            }
-            None => {
-                let hello = match t.wHour {
-                    4..=10 => tr("Selamat pagi"),
-                    11..=14 => tr("Selamat siang"),
-                    15..=17 => tr("Selamat sore"),
-                    _ => tr("Selamat malam"),
-                };
-                format!("{hello}  ·  {}", date(&t, false))
-            }
-        }
-    }
-
-    fn paint_home(&mut self, buf: &Surface) {
-        let (w, h) = (self.content.right.max(1), (self.content.bottom - self.content.top).max(1));
-        let top = self.content.top;
-        let (plain, k) = (self.plain_wall(), self.col());
-        if plain {
-            self.wall = None;
-        } else {
-            self.prepare_wall(buf.dc, w, h);
-        }
-        let c = Canvas::new(&buf);
-        match &self.wall {
-            _ if plain => c.fill(&self.content, k.page),
-            Some((_, sf)) if sf.w == w && sf.h == h => sf.copy_to(buf.dc, 0, top),
-            Some((_, sf)) => sf.stretch_to(buf.dc, 0, top, w, h),
-            None => c.fill(&self.content, look::DEEP),
-        }
-        let dpi = self.dpi;
-        let s = move |v: i32| v * dpi / 96;
-        // A wallpaper is dark, also by day.
-        let ga = op(if plain { self.ac() } else { look::accent(true) });
-        let ink = if plain { k.text } else { 0xffffff };
-        // Text with a shadow, readable on any wallpaper. A flat background needs no shadow.
-        let shadow = |t: &str, r: RECT, f: &Font| {
-            let d = s(1);
-            if !plain {
-                c.text(t, &RECT { top: r.top + d, bottom: r.bottom + d, ..r }, f, look::SHADOW, CENTER);
-            }
-            c.text(t, &r, f, ink, CENTER);
-        };
-        let t = unsafe { GetLocalTime() };
-        let y = top + (h / 2 - s(216)).max(s(4));
-        let burn = self.tabs[self.active].burn;
-        let line = self.hello();
-        if self.part(CLOCK) {
-            let time = if self.part(HALF) { format!("{}:{:02}", (t.wHour + 11) % 12 + 1, t.wMinute) } else { format!("{:02}:{:02}", t.wHour, t.wMinute) };
-            shadow(&time, rect(0, y, w, s(112)), &self.fonts.clock);
-            if self.part(HALF) {
-                let half = c.text_width(&time, &self.fonts.clock) / 2;
-                let r = rect(w / 2 + half + s(8), y + s(62), s(60), s(32));
-                let (am, f) = (if t.wHour < 12 { "AM" } else { "PM" }, &self.fonts.title);
-                if !plain {
-                    c.text(am, &RECT { top: r.top + s(1), bottom: r.bottom + s(1), ..r }, f, look::SHADOW, LEFT);
-                }
-                c.text(am, &r, f, ink, LEFT);
-            }
-        }
-        // The time left in a Meteor tab is always visible.
-        if self.part(HELLO) || burn.is_some() {
-            shadow(&line, rect(0, y + s(112), w, s(26)), &self.fonts.bold);
-        }
-
-        let bw = s(600).min(w - s(40));
-        let b = rect((w - bw) / 2, y + s(154), bw, s(52));
-        let v = self.glow(Hit::Omni);
-        let al = |lo: f32, hi: f32| ((lo + (hi - lo) * v) as u32) << 24;
-        c.round(&inset(&b, -s(6)), s(32), al(0.0, 70.0) | ga & 0xffffff);
-        let line = (dpi * 3 / 192).max(1);
-        c.round(&inset(&b, -line), s(26) + line, op(ga));
-        c.round(&b, s(26), if plain { op(k.field) } else { look::BOX });
-        c.logo(b.left + s(17), b.top + s(13), s(26));
-        c.text(tr("Cari di web atau ketik alamat"), &rect(b.left + s(58), b.top, bw - s(120), s(52)), &self.fonts.bold, lerp(if plain { k.dim } else { look::SOFT }, ink, v), LEFT);
-        let go = rect(b.right - s(48), b.top + s(6), s(40), s(40));
-        c.text("\u{E721}", &go, &self.fonts.icon, ink, CENTER);
-        self.hits.push((b, Hit::Omni));
-
-        let tiles = entries(&self.marks, "");
-        let n = if self.part(TILES) { tiles.len().min(12) } else { 0 };
-        let per = ((w - s(20)) / s(100)).clamp(1, 6) as usize;
-        for i in 0..n {
-            let row = i / per;
-            let cols = per.min(n - row * per) as i32;
-            let x = (w - cols * s(100)) / 2 + (i % per) as i32 * s(100);
-            let r = rect(x + s(2), b.bottom + s(16) + row as i32 * s(94), s(96), s(94));
-            if r.bottom > top + h {
-                break;
-            }
-            let (name, hit) = match tiles[i] {
-                Entry::Folder(i, _) => (&self.marks[i].folder, Hit::Folder(i)),
-                Entry::Mark(i) => (&self.marks[i].title, Hit::Mark(i)),
-                Entry::Up => continue,
-            };
-            let v = self.glow(hit);
-            let lift = (s(4) as f32 * v) as i32;
-            let tile = rect(x + s(20), r.top + s(6) - lift, s(60), s(60));
-            if v > 0.0 {
-                let a = ((v * 255.0) as u32) << 24;
-                c.round(&inset(&tile, -s(2)), s(18), a | ga & 0xffffff);
-            }
-            c.round(&tile, s(16), if plain { op(k.field) } else { look::TILE });
-            self.mark_badge(&c, tiles[i], tile.left + s(15), tile.top + s(15), s(30));
-            shadow(name, rect(x + s(2), r.top + s(68), s(96), s(20)), &self.fonts.small);
-            self.hits.push((r, hit));
-        }
-
-        if !self.part(CHIPS) {
-            return;
-        }
-        // the row of buttons at the bottom
-        let by = top + h - s(52);
-        let mut x = s(16);
-        let count = engine::BLOCK_COUNT.get();
-        let mut chips: Vec<(&str, String, Hit)> = vec![("\u{ECAD}", tr("Tab Meteor").into(), Hit::Burn)];
-        if count > 0 {
-            chips.push(("\u{EA18}", blocked(count), Hit::Shield));
-        }
-        chips.push(("\u{E790}", tr("Wallpaper").into(), Hit::Wall));
-        for (g, text, hit) in chips {
-            let tw = c.text_width(&text, &self.fonts.semi);
-            let cw = tw + s(54);
-            if hit == Hit::Wall {
-                x = w - cw - s(16);
-            }
-            let r = rect(x, by, cw, s(38));
-            let v = self.glow(hit);
-            if v > 0.0 {
-                let a = ((v * 255.0) as u32) << 24;
-                c.round(&inset(&r, -s(2)), s(14), a | ga & 0xffffff);
-            }
-            c.round(&r, s(12), if plain { op(k.field) } else { look::CHIP });
-            c.text(g, &rect(r.left + s(14), r.top, s(20), s(38)), &self.fonts.icon, ga & 0xffffff, CENTER);
-            c.text(&text, &rect(r.left + s(40), r.top, tw + s(6), s(38)), &self.fonts.semi, ink, LEFT);
-            self.hits.push((r, hit));
-            x += cw + s(10);
         }
     }
 
@@ -1760,7 +1587,6 @@ impl App {
             LOOK => {
                 self.group(f, "Wallpaper");
                 self.set_walls(c, buf, f);
-                self.set_toggle(c, f, "Langit Hidup", "Planet di wallpaper Semesta makin bercahaya saat memori naik, langitnya ikut jam", 3);
                 self.group(f, "Jendela");
                 self.set_pick(c, f, "Mode warna", "Otomatis mengikuti Windows. AMOLED memakai hitam pekat", &["Otomatis", "Gelap", "Terang", "AMOLED"], self.set.mode.min(3) as usize, MODE);
                 let sel = SCALES.iter().position(|v| *v == self.set.scale).unwrap_or(1);
@@ -1768,7 +1594,7 @@ impl App {
                 self.set_toggle(c, f, "Tampilan ringkas", "Bar tab dan toolbar lebih pendek, halaman lebih luas", 10);
                 self.set_toggle(c, f, "Gelapkan situs", "Situs tanpa mode gelap ikut gelap selama Gennium memakai warna gelap", 15);
                 self.set_button(c, f, "Tombol toolbar", "Pilih tombol yang tampil, atau klik kanan di toolbar", "Atur", 11, false);
-                self.set_button(c, f, "Halaman awal", "Pilih yang tampil: jam, sapaan, bookmark, dan tombol", "Atur", 12, false);
+                self.set_button(c, f, "Halaman awal", "Pilih yang tampil: bookmark dan yang terakhir dibuka", "Atur", 12, false);
                 self.set_toggle(c, f, "Bar bookmark", "Deretan bookmark di bawah kotak alamat", 1);
                 if self.set.bookmark_bar {
                     self.set_toggle(c, f, "Bar bookmark hanya di tab baru", "Disembunyikan saat membuka situs", 8);
@@ -2086,7 +1912,14 @@ impl App {
     pub(super) fn make_thumbs(&mut self, dc: HDC, w: i32, h: i32) {
         if self.thumbs.first().is_none_or(|t| t.w != w || t.h != h) {
             self.thumbs = (0..scene::NAMES.len())
-                .map(|i| Surface::from_pixels(dc, &scene::render(i, 0.5, 3, 0.0, w as usize, h as usize), w, h))
+                .map(|i| match i {
+                    0 => {
+                        let sf = Surface::new(dc, w, h);
+                        self.paint_land(&Canvas::new(&sf), &rect(0, 0, w, h), self.dark);
+                        sf
+                    }
+                    _ => Surface::from_pixels(dc, &scene::render(i, w as usize, h as usize), w, h),
+                })
                 .collect();
         }
     }
@@ -2616,19 +2449,7 @@ impl App {
         let k = self.col();
         let c = Canvas::new(&buf);
         c.fill(&r, k.field);
-        let h = self.s(SUGG_ROW);
-        for (i, b) in self.sugg.iter().enumerate() {
-            let y = i as i32 * h;
-            if i as i32 == self.sugg_sel {
-                c.round(&rect(self.s(4), y + self.s(1), r.right - self.s(8), h - self.s(2)), self.s(8), op(k.hover));
-            }
-            self.badge(&c, &b.url, &b.title, self.s(12), y + (h - self.s(16)) / 2, self.s(16), self.logo(host_of(&b.url)).as_ref());
-            let x = self.s(38);
-            let w = r.right - x - self.s(10);
-            let tw = (c.text_width(&b.title, &self.fonts.ui) + self.s(4)).min(w * 3 / 5);
-            c.text(&b.title, &rect(x, y, tw, h), &self.fonts.ui, k.text, LEFT);
-            c.text(short(&b.url), &rect(x + tw + self.s(10), y, w - tw - self.s(10), h), &self.fonts.small, k.dim, LEFT);
-        }
+        self.paint_found(&c, r, false);
         buf.copy_to(dc, 0, 0);
     }
 
@@ -2897,22 +2718,6 @@ impl App {
                     let n = self.marks.iter().filter(|m| m.folder == f).count();
                     self.open_ask(trf("Hapus folder {} beserta {} bookmark di dalamnya? Tindakan ini tidak bisa dibatalkan.", &[&f, &n]), "Hapus", Some(Ev::FolderDel(f)), true)
                 }
-                Modal::WallMenu => {
-                    let cur = self.set.wallpaper.clone();
-                    let mut v: Vec<Item> = scene::NAMES
-                        .iter()
-                        .enumerate()
-                        .map(|(i, n)| {
-                            let w = format!("tema:{i}");
-                            Item { look: Look::Row, glyph: "\u{E91B}", text: tr(n).to_string(), key: String::new(), on: cur == w, ev: Some(Ev::Wallpaper(w)) }
-                        })
-                        .collect();
-                    v.push(Item { look: Look::Row, glyph: "\u{E91B}", text: tr("Polos").into(), key: String::new(), on: cur == PLAIN, ev: Some(Ev::Wallpaper(PLAIN.into())) });
-                    v.push(sep());
-                    v.push(Item { look: Look::Row, glyph: "\u{E8B9}", text: tr("Pilih gambar sendiri").into(), key: String::new(), on: cur.starts_with("file:"), ev: Some(Ev::PickImage) });
-                    v.push(item("\u{E713}", "Pengaturan tampilan", "", Some(Ev::Section(LOOK))));
-                    self.open_menu(v, 250, 5, Some(Hit::Wall));
-                }
                 Modal::ImportMenu => {
                     let mut v: Vec<Item> = crate::shell::sources().into_iter().map(|(n, f)| item("\u{E734}", &n, "", Some(Ev::Import(f)))).collect();
                     if !v.is_empty() {
@@ -2958,7 +2763,7 @@ impl App {
                 }
                 Modal::HomeMenu => {
                     let mut v = vec![item("", "Yang tampil di halaman awal", "", None)];
-                    v.extend(HOMES.iter().enumerate().map(|(i, t)| Item { on: self.part(i), ..item(t.0, t.1, "", Some(Ev::HomePart(i as u8))) }));
+                    v.extend(HOMES.iter().map(|t| Item { on: self.part(t.0), ..item(t.1, t.2, "", Some(Ev::HomePart(t.0 as u8))) }));
                     v.push(sep());
                     v.push(item("\u{E7A7}", "Kembalikan bawaan", "", Some(Ev::HomePart(TOOL_RESET))));
                     self.open_menu(v, 290, 15, None);

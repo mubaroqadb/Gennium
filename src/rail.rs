@@ -290,10 +290,12 @@ impl App {
                 c.text(look::LEAF, &rect(cr.left, cr.top, s(20), s(24)), &self.fonts.icon, lerp(k.dim, k.text, v), CENTER);
                 c.text(&text, &RECT { left: cr.left + s(22), ..cr }, &self.fonts.small, lerp(k.dim, k.text, v), LEFT);
                 self.hits.push((cr, Hit::Carbon));
-                end = cr.left - s(6);
+                end = cr.left - s(3);
             }
             if self.doused.is_none() {
-                let x = l + c.text_width(&label, &self.fonts.title) + s(6);
+                // Measured with zeros, so that it does not come and go with the digits.
+                let wide = |t: &str| c.text_width(&t.chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect::<String>(), &self.fonts.title);
+                let x = l + wide(&label) + s(5);
                 let rest = trf("dari {} MB", &[&limit]);
                 // Half a sentence helps nobody: in long languages the footprint leaves no room for it.
                 if x + c.text_width(&rest, &self.fonts.small) <= end {

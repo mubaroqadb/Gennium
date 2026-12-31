@@ -88,6 +88,21 @@ pub fn on_orbit(c: Point, r: f32, turn: f32) -> Point {
     (c.0 + x * cos - y * sin, c.1 + x * sin + y * cos)
 }
 
+/// A belt around a planet: `y` = its height, from -1 to 1, and half its thickness `t`; bent like the surface it lies on.
+pub fn belt(c: Point, r: f32, y: f32, t: f32) -> Vec<Point> {
+    let line = |y: f32, back: bool| {
+        // The half width of the ball at that height, a little less so that its edge stays clean.
+        let half = (1.0 - y * y).max(0.0).sqrt() * 0.995;
+        (0..=16).map(move |i| {
+            let at = if back { 1.0 - i as f32 / 8.0 } else { i as f32 / 8.0 - 1.0 };
+            let (x, y) = (at * half, y + 0.16 * (1.0 - at * at) * half);
+            let (sin, cos) = LEAN.sin_cos();
+            (c.0 + r * (x * cos - y * sin), c.1 + r * (x * sin + y * cos))
+        })
+    };
+    line(y - t, false).chain(line(y + t, true)).collect()
+}
+
 /// A waning moon, for what is asleep.
 pub fn crescent(c: Point, r: f32) -> Vec<Point> {
     // Two circles that meet at the tips: the edge of the moon, and the shadow on it.
