@@ -110,6 +110,11 @@ fn named_here(s: &'static str) -> &'static str {
     Box::leak(s.into_boxed_str())
 }
 
+/// For whoever does not read the language of the interface, such as an AI agent.
+pub fn english(s: &str) -> &str {
+    table(0).get(s).copied().unwrap_or(s)
+}
+
 /// Translate fixed text. Text missing from the dictionary is returned as is.
 pub fn tr(s: &str) -> &str {
     table(LANG.load(Ordering::Relaxed)).get(s).copied().unwrap_or(s)
@@ -184,7 +189,7 @@ mod tests {
     /// Every text passed to tr/trf in the code must be in the dictionary.
     #[test]
     fn semua_kunci_ada() {
-        for src in [include_str!("app.rs"), include_str!("ui.rs"), include_str!("dl.rs"), include_str!("intro.rs"), include_str!("media.rs"), include_str!("moving.rs"), include_str!("ext.rs"), include_str!("../setup/src/main.rs")] {
+        for src in [include_str!("app.rs"), include_str!("ui.rs"), include_str!("dl.rs"), include_str!("intro.rs"), include_str!("media.rs"), include_str!("moving.rs"), include_str!("ext.rs"), include_str!("agent.rs"), include_str!("finder.rs"), include_str!("rail.rs"), include_str!("shop_page.rs"), include_str!("../setup/src/main.rs")] {
             for part in src.split("tr(\"").skip(1).chain(src.split("trf(\"").skip(1)) {
                 let key = part.split('"').next().unwrap_or("").replace("\\u{", "");
                 assert!(table(0).contains_key(key.as_str()), "belum diterjemahkan: {key}");

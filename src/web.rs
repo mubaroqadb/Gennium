@@ -6,7 +6,6 @@ use windows::Win32::Networking::WinHttp::*;
 use windows::Win32::Security::Cryptography::*;
 
 /// 32 random bytes as text.
-#[cfg(any(windows, test))]
 pub fn random() -> Option<String> {
     let mut b = [0u8; 32];
     let good = unsafe { BCryptGenRandom(None, &mut b, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }.is_ok();

@@ -935,8 +935,25 @@ impl App {
         let base = self.bar_color();
         c.fill(&rect(0, 0, w, h), base);
 
+        if let Some((text, sub, buttons)) = self.agent_card() {
+            let r = rect(s(10), h - s(NOTICE) + s(4), w - s(20), s(NOTICE - 12));
+            let asks = self.agents.ask.is_some();
+            c.round(&r, s(10), op(if asks { look::gold(self.dark) } else { k.hover }));
+            c.round(&inset(&r, s(1)), s(10), op(k.field));
+            c.text("\u{E950}", &rect(r.left + s(12), r.top, s(28), r.bottom - r.top), &self.fonts.icon, ac, CENTER);
+            let mut right = r.right - s(10);
+            for (n, (label, main)) in buttons.into_iter().enumerate().rev() {
+                let bw = c.text_width(tr(label), &self.fonts.semi) + s(40);
+                self.pill(&c, rect(right - bw, r.top + s(9), bw, s(36)), "", label, Hit::Agent(n), main);
+                right -= bw + s(8);
+            }
+            let l = r.left + s(48);
+            c.text(&text, &RECT { left: l, top: r.top + s(8), right, bottom: r.top + s(29) }, &self.fonts.bold, k.text, LEFT);
+            c.text(&sub, &RECT { left: l, top: r.top + s(28), right, bottom: r.top + s(47) }, &self.fonts.small, k.dim, LEFT);
+        }
+
         // card announcing a new version
-        if let Some(v) = self.news.as_ref().map(|n| n.version.clone()) {
+        if let Some(v) = self.news.as_ref().filter(|_| self.agent_card().is_none()).map(|n| n.version.clone()) {
             let r = rect(s(10), h - s(NOTICE) + s(4), w - s(20), s(NOTICE - 12));
             c.round(&r, s(10), ga);
             c.round(&inset(&r, s(1)), s(10), op(lerp(k.field, ga & 0xffffff, 0.10)));
@@ -2721,9 +2738,14 @@ impl App {
                 }
                 Modal::ExtMenu => {
                     let mut v: Vec<Item> = self.ext_items().into_iter().map(|(id, name, on)| Item { look: Look::Row, glyph: "\u{EA86}", text: name, key: if on { "" } else { tr("Nonaktif") }.into(), on: false, ev: Some(Ev::Ext(ExtEv::Open(id))) }).collect();
+                    for (n, a) in super::agent::KNOWN.iter().enumerate().filter(|(n, _)| self.agent_on(*n)) {
+                        v.push(Item { key: if Self::agent_here(n).is_empty() { "" } else { tr("Tersambung") }.into(), ..cmd("\u{E950}", a.0, "", Cmd::Extensions) });
+                    }
                     v.push(sep());
-                    v.push(item("\u{E8E5}", "Muat dari berkas .crx", "", Some(Ev::LoadCrx)));
-                    v.push(item("\u{E8B7}", "Muat dari folder", "", Some(Ev::LoadFolder)));
+                    if !cfg!(target_os = "linux") {
+                        v.push(item("\u{E8E5}", "Muat dari berkas .crx", "", Some(Ev::LoadCrx)));
+                        v.push(item("\u{E8B7}", "Muat dari folder", "", Some(Ev::LoadFolder)));
+                    }
                     v.push(cmd("\u{E713}", "Kelola ekstensi", "", Cmd::Extensions));
                     self.open_menu(v, 280, 7, Some(Hit::Ext(0, super::ext::PUZZLE)));
                 }

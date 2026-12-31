@@ -1381,6 +1381,16 @@ impl View {
     pub fn go(&self, url: &str) -> bool {
         self.inner.go(url)
     }
+    /// Run a script and hand its result over. `apart`: away from the scripts of the page.
+    pub fn run(&self, js: &str, apart: bool, then: impl FnOnce(Value) + 'static) {
+        ask(&self.inner.web, js, apart, then);
+    }
+    /// What the page shows now, as the text of a picture file and its type.
+    pub fn picture(&self, then: impl FnOnce(Option<(String, &'static str)>) + 'static) {
+        self.inner.web.snapshot(wk::SnapshotRegion::Visible, wk::SnapshotOptions::empty(), gio::Cancellable::NONE, move |r| {
+            then(r.ok().map(|t| (crate::crx::b64(&t.save_to_png_bytes()), "image/png")));
+        });
+    }
     pub fn back(&self) {
         self.inner.web.go_back();
     }

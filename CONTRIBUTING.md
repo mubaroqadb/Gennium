@@ -36,6 +36,7 @@ For anything larger than a small fix, open an issue first so we can agree on the
 | --- | --- |
 | `src/` | The browser, shared by all editions: window, tabs, drawing, settings, start page, and extensions |
 | `src/look.rs` | Name, colors, and page addresses |
+| `src/mcp.rs`, `src/agent.rs`, `assets/agent.js` | AI agents such as Claude Code: the server that `Gennium --mcp` starts, what the user is asked, and what happens on a page |
 | `src/rail.rs`, `src/finder.rs` | The tabs at the side with their memory, and the box of a new tab with its landscape |
 | `src/scene.rs`, `src/sky.rs`, `src/mark.rs`, `src/glyph.rs` | The wallpapers, the shapes of the logo, the comet, and the leaf, and the icons |
 | `src/engine.rs` | WebView2 |

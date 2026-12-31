@@ -36,6 +36,8 @@ mod intro;
 #[path = "shop_page.rs"]
 #[cfg_attr(target_os = "linux", allow(dead_code))] // its web engine cannot run extensions yet
 mod shop_page;
+#[path = "agent.rs"]
+mod agent;
 #[path = "finder.rs"]
 mod finder;
 #[path = "rail.rs"]
@@ -68,6 +70,8 @@ thread_local! {
 pub const WM_DRAIN: u32 = WM_APP + 1;
 /// Sent by the painting thread when the wallpaper is finished.
 pub const WM_SCENE: u32 = WM_APP + 2;
+/// An AI agent asks for something; see `src/mcp.rs`.
+pub const WM_AGENT: u32 = WM_APP + 40;
 /// Title and explanation when a site has no encryption.
 const PLAIN: (&str, &str) = ("Situs ini tidak mendukung koneksi aman", "Orang di jaringan yang sama bisa membaca dan mengubah isinya");
 /// How long a site gets to answer with encryption before the user is asked.
@@ -253,6 +257,8 @@ pub enum Ev {
     Theme,
     /// Put every other tab to sleep now.
     Douse,
+    /// An AI agent asks for something.
+    AgentMsg,
     /// Open settings at a given section.
     Section(usize),
     /// Refill the time of a Meteor tab.
@@ -445,7 +451,7 @@ pub const SEEK_ID: i32 = 2;
 enum Hit {
     Tab(u64), TabClose(u64), TabAudio(u64), NewTab, Side, Back, Forward, Reload, Home, Star, Reader, Translate, Media, Menu, Omni, Lock, Tool(u8),
     Mark(usize), Folder(usize), MoreMarks(usize), Row(usize), RowDel(usize), ClearHistory, AddMark, Seek, SeekClear, Bar,
-    Close, Max, Min, Meter, Carbon, Burn, Prefs, Command, Found(usize), Shield, Nav(usize), Set(u8, u8), Group(u8),
+    Close, Max, Min, Meter, Carbon, Burn, Prefs, Command, Found(usize), Agent(usize), Shield, Nav(usize), Set(u8, u8), Group(u8),
     Downloads, PickDns, Bare, Upgrade, NoNews, Dl(usize, u8), Ext(usize, u8), Shop(usize), Intro(u8),
 }
 
@@ -491,6 +497,8 @@ struct Tab {
     blank: String,
     /// The tab that opened this one in the background.
     opener: u64,
+    /// The AI agent that opened it or took it over.
+    agent: String,
     /// The page is suitable for Reader Mode.
     readable: bool,
     media: Vec<crate::media::MediaItem>,
@@ -572,7 +580,7 @@ impl Tab {
     }
     /// `awake`: sites that must not be put to sleep.
     fn can_sleep(&self, awake: &[String]) -> bool {
-        !store::on_site(awake, &self.url) && !self.shown && !self.pinned && !self.audio && !self.pip && !self.loading && self.downloads == 0 && self.view.as_ref().is_some_and(|v| !v.suspended)
+        !store::on_site(awake, &self.url) && self.agent.is_empty() && !self.shown && !self.pinned && !self.audio && !self.pip && !self.loading && self.downloads == 0 && self.view.as_ref().is_some_and(|v| !v.suspended)
     }
     fn address(&self) -> &str {
         match self.page.info() {
@@ -690,10 +698,13 @@ pub struct App {
     dragged: bool,
     /// The address was just copied; the check mark goes away on the next click.
     pub(super) copied: bool,
+    /// The agent whose command was copied last.
+    agent_copied: Option<usize>,
     tab_w: i32,
     scroll: i32,
     typed: bool,
     shown_url: (u64, String),
+    agents: agent::Agents,
     sugg: Vec<finder::Found>,
     /// What the list of a new tab was made for: the tab, whether nothing is typed, and how much there is to list.
     sugg_for: (u64, bool, usize, usize, u32),
@@ -913,10 +924,12 @@ impl App {
             held: RECT::default(),
             dragged: false,
             copied: false,
+            agent_copied: None,
             tab_w: 1,
             scroll: 0,
             typed: false,
             shown_url: (0, "\0".into()),
+            agents: Default::default(),
             sugg: vec![],
             sugg_for: Default::default(),
             last_typed: String::new(),
@@ -992,6 +1005,7 @@ impl App {
     }
 
     pub fn start(&mut self, url: Option<String>) {
+        self.sync_agents();
         let sess = if self.private || !self.set.restore { None } else { load::<Session>(&self.dir, "sesi.json") };
         if let Some(s) = sess {
             for t in &s.tabs {
@@ -1132,7 +1146,7 @@ impl App {
         if self.bar_hidden() {
             0
         } else {
-            self.base_h() + if self.bar_on() { self.s(if self.set.compact { 29 } else { 32 }) } else { 0 } + if self.news.is_some() { self.s(NOTICE) } else { 0 }
+            self.base_h() + if self.bar_on() { self.s(if self.set.compact { 29 } else { 32 }) } else { 0 } + if self.news.is_some() || self.agent_card().is_some() { self.s(NOTICE) } else { 0 }
         }
     }
 
@@ -1274,7 +1288,7 @@ impl App {
         let blank = self.ext_newtab().filter(|u| u == url).unwrap_or_default();
         let title = if blank.is_empty() { title } else { tr("Tab baru") };
         self.tabs.push(Tab {
-            id, blank, opener: 0, readable: false, media: Vec::new(), media_wait: 0,
+            id, blank, opener: 0, agent: String::new(), readable: false, media: Vec::new(), media_wait: 0,
             page: if internal { Page::from_url(url) } else { Page::Web },
             url: if internal { String::new() } else { url.into() },
             title: if internal { String::new() } else if title.is_empty() { host_of(url).into() } else { title.into() },
@@ -1589,6 +1603,9 @@ impl App {
         let i = self.add_tab(url, "");
         let mut t = self.tabs.remove(i);
         (t.burn, t.opener) = (self.tabs[own].burn, from);
+        if !self.tabs[own].agent.is_empty() {
+            (t.agent, t.group) = (self.tabs[own].agent.clone(), self.tabs[own].group);
+        }
         let mut at = own + 1;
         while self.tabs.get(at).is_some_and(|t| t.opener == from) {
             at += 1;
@@ -2119,7 +2136,13 @@ impl App {
             Ev::OpenTab(id, u) => {
                 // Links from a Meteor tab stay in one, with the same time left.
                 let burn = self.index(id).and_then(|i| self.tabs[i].burn);
+                let work = self.index(id).map(|i| &self.tabs[i]).filter(|t| !t.agent.is_empty()).map(|t| (t.agent.clone(), t.group));
                 self.open_with(&u, burn);
+                // What an agent opens on a page stays with the agent.
+                if let Some(w) = work {
+                    let t = self.cur();
+                    (t.agent, t.group) = w;
+                }
             }
             Ev::OpenBack(id, u) => self.open_back(id, &u),
             Ev::Search(id, t) => {
@@ -2897,6 +2920,7 @@ impl App {
                     self.apply_mode();
                 }
             }
+            Ev::AgentMsg => self.agent_calls(),
             Ev::Douse => {
                 let mut n = 0;
                 for t in self.tabs.iter_mut().filter(|t| t.can_sleep(&self.set.awake)) {
@@ -3993,6 +4017,7 @@ impl App {
             Hit::Prefs => self.toggle_page(Page::Settings),
             Hit::Command => self.focus_url(),
             Hit::Found(i) => self.take(i),
+            Hit::Agent(i) => self.agent_answer(i),
             Hit::Shield => self.handle(Ev::Section(ui::PRIVACY)),
             Hit::Nav(i) => {
                 self.section = i;
@@ -4330,6 +4355,10 @@ fn run_modal(m: Modal) {
         }
         Modal::Destroy => {
             crate::note::clear();
+            // Nothing listens any more, so nothing is left that tells where.
+            if let Some(dir) = APP.with(|a| a.try_borrow().ok()?.as_ref().filter(|a| !a.private).map(|a| a.dir.clone())) {
+                crate::mcp::close(&dir);
+            }
             let _ = unsafe { DestroyWindow(MAIN.get()) };
         }
         _ => {}

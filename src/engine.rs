@@ -1351,6 +1351,32 @@ impl View {
         self.ours.set(true);
         unsafe { self.web.Navigate(&HSTRING::from(url)).is_ok() }
     }
+    /// Run a script and hand its result over. `apart`: away from the scripts of the page.
+    pub fn run(&self, js: &str, apart: bool, then: impl FnOnce(serde_json::Value) + 'static) {
+        let code = format!("JSON.stringify(({js})??null)");
+        let read = move |r: Option<serde_json::Value>| {
+            then(r.and_then(|r| serde_json::from_str(r["result"]["value"].as_str()?).ok()).unwrap_or_default());
+        };
+        if !apart {
+            return devtools(&self.web, "", "Runtime.evaluate", serde_json::json!({ "expression": code, "returnByValue": true }), read);
+        }
+        let web = self.web.clone();
+        devtools(&self.web, "", "Page.getFrameTree", serde_json::json!({}), move |r| {
+            let frame = r.map(|r| r["frameTree"]["frame"]["id"].clone()).unwrap_or_default();
+            let w = web.clone();
+            // The same name gives the same world as long as the page stays, so elements keep their names.
+            devtools(&web, "", "Page.createIsolatedWorld", serde_json::json!({ "frameId": frame, "worldName": "gennium-agent" }), move |r| {
+                let world = r.map(|r| r["executionContextId"].clone()).unwrap_or_default();
+                devtools(&w, "", "Runtime.evaluate", serde_json::json!({ "expression": code, "contextId": world, "returnByValue": true, "userGesture": true }), read);
+            });
+        });
+    }
+    /// What the page shows now, as the text of a picture file and its type.
+    pub fn picture(&self, then: impl FnOnce(Option<(String, &'static str)>) + 'static) {
+        devtools(&self.web, "", "Page.captureScreenshot", serde_json::json!({ "format": "jpeg", "quality": 75 }), move |r| {
+            then(r.and_then(|r| Some((r["data"].as_str()?.to_string(), "image/jpeg"))));
+        });
+    }
     pub fn back(&self) {
         let _ = unsafe { self.web.GoBack() };
     }

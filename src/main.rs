@@ -15,6 +15,7 @@ mod keys;
 mod lang;
 mod logo;
 mod look;
+mod mcp;
 mod media;
 mod note;
 mod passwords;
@@ -53,6 +54,11 @@ pub const EXTWIN: PCWSTR = w!("GenniumEkstensi");
 const COPY_ID: usize = 0x4d414459;
 
 fn main() {
+    // Started by an AI agent, to talk with the window that is open.
+    if std::env::args().any(|a| a == "--mcp") {
+        let profile = std::env::args().find_map(|a| a.strip_prefix("--profile=").map(str::to_string)).filter(|p| !p.is_empty());
+        return mcp::speak(store::data_dir_for(profile.as_deref()));
+    }
     if logo::serve() {
         return;
     }
@@ -467,6 +473,7 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
     match msg {
         WM_DRAIN => drain(),
         app::WM_SCENE => dispatch(Ev::SceneReady),
+        app::WM_AGENT => dispatch(Ev::AgentMsg),
         app::WM_EXT => dispatch(Ev::ExtMsg),
         app::WM_TRANSLATE => dispatch(Ev::TrMsg),
         app::WM_MEDIA => dispatch(Ev::MediaMsg),

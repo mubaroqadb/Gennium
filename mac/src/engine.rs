@@ -1822,6 +1822,31 @@ impl View {
     pub fn go(&self, url: &str) -> bool {
         self.inner.go(url)
     }
+    /// Run a script and hand its result over. `apart`: away from the scripts of the page.
+    pub fn run(&self, js: &str, apart: bool, then: impl FnOnce(Value) + 'static) {
+        ask(&self.web(), js, apart, then);
+    }
+    /// What the page shows now, as the text of a picture file and its type.
+    pub fn picture(&self, then: impl FnOnce(Option<(String, &'static str)>) + 'static) {
+        let then = Cell::new(Some(then));
+        let done = RcBlock::new(move |i: *mut NSImage, _e: *mut NSError| {
+            // SAFETY: null or alive for the length of this call; the dictionary has no entries.
+            let file = unsafe { i.as_ref() }.and_then(|i| i.TIFFRepresentation()).and_then(|t| NSBitmapImageRep::imageRepWithData(&t)).and_then(|b| unsafe {
+                b.representationUsingType_properties(NSBitmapImageFileType::JPEG, &NSDictionary::new())
+            });
+            if let Some(f) = then.take() {
+                f(file.map(|d| (crate::crx::b64(&d.to_vec()), "image/jpeg")));
+            }
+        });
+        // SAFETY: on the main thread with live objects.
+        unsafe {
+            let how = WKSnapshotConfiguration::new(mtm());
+            let wide = self.web().bounds().size.width;
+            // In points, not in the pixels of the screen: enough to read, and a fraction of the size.
+            how.setSnapshotWidth(Some(&NSNumber::new_f64(wide.clamp(1.0, 1280.0))));
+            self.web().takeSnapshotWithConfiguration_completionHandler(Some(&how), &done);
+        }
+    }
     pub fn back(&self) {
         self.inner.thaw();
         unsafe { self.web().goBack() };

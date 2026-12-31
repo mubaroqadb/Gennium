@@ -30,6 +30,8 @@ mod lang;
 mod logo;
 #[path = "../../src/look.rs"]
 mod look;
+#[path = "../../src/mcp.rs"]
+mod mcp;
 #[path = "../../src/media.rs"]
 mod media;
 mod menu;
@@ -97,6 +99,11 @@ thread_local! {
 }
 
 fn main() {
+    // Started by an AI agent, to talk with the window that is open.
+    if std::env::args().any(|a| a == "--mcp") {
+        let profile = std::env::args().find_map(|a| a.strip_prefix("--profile=").map(str::to_string)).filter(|p| !p.is_empty());
+        return mcp::speak(store::data_dir_for(profile.as_deref()));
+    }
     if logo::serve() {
         return;
     }
@@ -349,6 +356,7 @@ fn hear(e: Event) -> bool {
         Event::Posted(_, msg, a, b) => match msg {
             app::WM_DRAIN => drain(),
             app::WM_SCENE => dispatch(Ev::SceneReady),
+            app::WM_AGENT => dispatch(Ev::AgentMsg),
             app::WM_EXT => dispatch(Ev::ExtMsg),
             app::WM_TRANSLATE => dispatch(Ev::TrMsg),
             app::WM_MEDIA => dispatch(Ev::MediaMsg),

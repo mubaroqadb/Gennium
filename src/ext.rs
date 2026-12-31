@@ -1,4 +1,5 @@
 //! Extensions in the application: the list, toolbar buttons, small windows, and the Extensions page.
+use super::agent::{CURSOR, KNOWN};
 use super::ui::*;
 use super::*;
 use crate::crx::{self, Held, Info, Wait};
@@ -110,6 +111,9 @@ pub(super) const RELOAD: u8 = 10;
 pub(super) const REVIEW: u8 = 11;
 /// The installed ones, from the store.
 pub(super) const LIST: u8 = 12;
+/// Switch an AI agent on or off, and copy what connects it.
+pub(super) const AGENT: u8 = 13;
+pub(super) const CONNECT: u8 = 14;
 
 impl App {
     /// Bring the ad blocker in line with the settings, in the open tabs as well.
@@ -482,6 +486,8 @@ impl App {
             }
             SHOP => self.open_page(Page::Store),
             LIST => self.open_page(Page::Extensions),
+            AGENT => self.switch_agent(i),
+            CONNECT => self.copy_agent(i),
             PUZZLE => self.modals.push(Modal::ExtMenu),
             LOAD if !self.private => self.modals.push(Modal::LoadMenu),
             LOAD => {}
@@ -717,7 +723,7 @@ impl App {
 
     /// Width of the extension cluster on the toolbar: the puzzle button plus one icon per pinned extension.
     pub(super) fn ext_w(&self) -> i32 {
-        if self.tool(super::ui::EXTS) && self.live_exts().next().is_some() {
+        if self.tool(super::ui::EXTS) && (self.live_exts().next().is_some() || !self.private && !self.set.agents.is_empty()) {
             self.s(38) + self.ext_bar().len() as i32 * self.s(34)
         } else {
             0
@@ -771,7 +777,10 @@ impl App {
         let rh = s(TWO_ROW);
         let list: Vec<usize> = self.live_exts().map(|(i, _)| i).collect();
         self.last_row.set((i32::MIN, 0));
-        self.scroll_max = (s(14 + BELOW + 20) + list.len() as i32 * rh - (area.bottom - area.top)).max(0);
+        // Agents are no extensions of the web engine, but for the user they are: something that uses Gennium, and that can be
+        // switched on and off.
+        let agents = if self.private { 0 } else { KNOWN.len() as i32 };
+        self.scroll_max = (s(14 + BELOW + 20 + if agents > 0 { 74 } else { 0 }) + (list.len() as i32 + agents) * rh - (area.bottom - area.top)).max(0);
         let y0 = area.top + s(14) - self.scroll;
         let hero = rect(x, y0, w, s(HERO));
         let bw = c.text_width(tr("Toko"), &self.fonts.semi) + s(62);
@@ -786,7 +795,9 @@ impl App {
             _ if self.private => tr("Ekstensi tidak berjalan di jendela privat."),
             _ => tr("Belum ada ekstensi. Buka Toko untuk memilih satu."),
         };
-        self.hero(&c, hero, tr("Ekstensi"), &trf("{} terpasang", &[&list.len()]), if able { bw + load } else { 0 }, none);
+        let count = list.len() + (0..agents).filter(|n| self.agent_on(*n as usize)).count();
+        let sub = if count > 0 || agents == 0 { trf("{} terpasang", &[&count]) } else { none.into() };
+        self.hero(&c, hero, tr("Ekstensi"), &sub, if able { bw + load } else { 0 }, if agents > 0 { "" } else { none });
         if able {
             self.pill(&c, rect(hero.right - bw, y0 + s((HERO - KNOB) / 2), bw, s(KNOB)), "\u{E719}", "Toko", Hit::Ext(0, SHOP), false);
         }
@@ -800,6 +811,15 @@ impl App {
             }
         }
         let y1 = y0 + s(BELOW);
+        let mut below = y1 + list.len() as i32 * rh;
+        if agents > 0 {
+            c.text(tr("Agen AI"), &rect(x, below + s(14), w, s(28)), &self.fonts.title, k.text, LEFT);
+            c.text(tr("Tiap agen bekerja di tab sendiri, dengan izinmu untuk tiap situs"), &rect(x, below + s(42), w, s(20)), &self.fonts.ui, k.dim, LEFT);
+            below += s(74);
+        }
+        for n in 0..agents {
+            self.paint_agent(&c, rect(x, below + n * rh, w, rh), n as usize);
+        }
         for (at, i) in list.into_iter().enumerate() {
             let r = rect(x, y1 + at as i32 * rh, w, rh);
             if r.top > area.bottom {
@@ -852,6 +872,51 @@ impl App {
             end -= s(34);
             let l = x + s(58);
             self.two_lines(&c, l, end - s(8), cy, &name, held.as_ref().unwrap_or(&about), if on { k.text } else { k.dim });
+        }
+    }
+
+    fn paint_agent(&mut self, c: &Canvas, r: RECT, n: usize) {
+        let k = self.col();
+        let dpi = self.dpi;
+        let s = move |v: i32| v * dpi / 96;
+        if r.top > self.content.bottom || r.bottom < self.content.top {
+            return;
+        }
+        self.flat_row(c, &r, 0.0);
+        let ((name, site), on, cy) = (KNOWN[n], self.agent_on(n), (r.top + r.bottom) / 2);
+        let other = site.is_empty();
+        if other {
+            self.chip(c, r.left + s(18), cy, s(28), "\u{E950}");
+        } else {
+            self.badge(c, site, name, r.left + s(18), cy - s(14), s(28), None);
+        }
+        let mut end = r.right - s(18);
+        let t = rect(end - s(40), cy - s(11), s(40), s(22));
+        self.toggle(c, end, cy, on as u8 as f32);
+        self.hits.push((inset(&t, -s(6)), Hit::Ext(n, AGENT)));
+        end = t.left - s(14);
+        if on {
+            let copy = if site == CURSOR { trf("Tambahkan ke {}", &[&name]) } else { tr(if other { "Salin pengaturan" } else { "Salin perintah" }).into() };
+            let done = tr("Tersalin");
+            let bw = c.text_width(&copy, &self.fonts.semi).max(c.text_width(done, &self.fonts.semi)) + s(36);
+            self.pill(c, rect(end - bw, cy - s(KNOB / 2), bw, s(KNOB)), "", if self.agent_copied == Some(n) { done } else { &copy }, Hit::Ext(n, CONNECT), !self.agent_met(n));
+            end -= bw + s(10);
+        }
+        let here = if on { Self::agent_here(n) } else { Vec::new() };
+        let about = match (on, other) {
+            _ if !here.is_empty() => format!("{}{}", tr("Tersambung"), if other { format!(": {}", here.join(", ")) } else { String::new() }),
+            (true, false) if self.agent_met(n) => trf("Siap dipakai dari {}", &[&name]),
+            (true, true) => tr("Tempel pengaturannya ke berkas MCP agen itu").into(),
+            (true, false) if site == CURSOR => trf("Tekan tombolnya, lalu setujui di {}", &[&name]),
+            (true, false) => trf("Tempel perintahnya di Terminal, lalu mulai {} lagi", &[&name]),
+            (false, true) => tr("Agen apa pun yang mengenal MCP").into(),
+            (false, false) => String::new(),
+        };
+        let l = r.left + s(58);
+        if about.is_empty() {
+            c.text(name, &RECT { left: l, right: end, ..r }, &self.fonts.bold, k.dim, LEFT);
+        } else {
+            self.two_lines(c, l, end, cy, tr(name), &about, if on { k.text } else { k.dim });
         }
     }
 }

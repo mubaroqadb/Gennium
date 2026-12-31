@@ -103,6 +103,10 @@ pub struct Settings {
     pub warn_sites: bool,
     /// The address box does not complete site names.
     pub no_complete: bool,
+    /// The AI agents that may use Gennium, by the names in `agent::KNOWN`.
+    pub agents: Vec<String>,
+    /// Those that have connected before: they know Gennium already.
+    pub agents_met: Vec<String>,
     /// Size of Gennium's own interface in percent; web pages have their own zoom.
     pub scale: u32,
 }
@@ -160,6 +164,8 @@ impl Default for Settings {
             https_first: true,
             warn_sites: true,
             no_complete: false,
+            agents: Vec::new(),
+            agents_met: Vec::new(),
             scale: 100,
         }
     }
@@ -347,7 +353,7 @@ pub fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-fn encode_query(s: &str) -> String {
+pub fn encode_query(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         match b {
