@@ -163,11 +163,13 @@ pub fn create_env(dir: &Path, dns: &str, grab: &str, lean: bool, soft: bool) -> 
     crate::inspeksi::prepare(&dir.join("mesin").join("EBWebView"));
     let opts = CoreWebView2EnvironmentOptions::default();
     unsafe {
-        // The disk cache is limited to 100 MB; tabs from the same site share one process.
+        // The disk cache is limited to 100 MB. Tabs of the same site have a process each, as the engine does by itself: in one
+        // that they share, the tabs behind cannot sleep while one of them is seen. Four tabs of YouTube held 214 MB instead
+        // of 517 a minute later; four of GitHub or the BBC took about the same either way.
         // BackForwardCache: Back/Forward shows a page still intact in memory, without reloading. Limited to two
         // pages per tab for three minutes to keep RAM use low.
         // mse-*: at most 60 MB of already played video is kept, instead of 150 MB.
-        let mut args = "--process-per-site --mse-video-buffer-size-limit-mb=60 --mse-audio-buffer-size-limit-mb=6 --disable-features=msWebOOUI,msPdfOOUI --enable-features=BackForwardCache,BackForwardCacheSize:cache_size/2/foreground_cache_size/2,BackForwardCacheTimeToLiveControl:time_to_live_seconds/180".to_string();
+        let mut args = "--mse-video-buffer-size-limit-mb=60 --mse-audio-buffer-size-limit-mb=6 --disable-features=msWebOOUI,msPdfOOUI --enable-features=BackForwardCache,BackForwardCacheSize:cache_size/2/foreground_cache_size/2,BackForwardCacheTimeToLiveControl:time_to_live_seconds/180".to_string();
         if let Ok(extra) = std::env::var("GENNIUM_ARGS") {
             args = extra; // for comparing engine settings
         }
