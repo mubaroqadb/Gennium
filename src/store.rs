@@ -223,9 +223,10 @@ pub struct Session {
     pub groups: Vec<Group>,
 }
 
-/// Last window position: left, top, right, bottom, and whether it was maximized.
+/// Last window position: left, top, right, bottom, and whether it was maximized. The last one is missing in files up to
+/// version 1.4.5; macOS counts the pixels in another way since then.
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct Place(pub i32, pub i32, pub i32, pub i32, pub bool);
+pub struct Place(pub i32, pub i32, pub i32, pub i32, pub bool, #[serde(default)] pub bool);
 
 /// Not known on macOS.
 #[cfg(not(windows))]
@@ -699,6 +700,15 @@ pub fn doh_url(t: &str) -> Option<String> {
 mod tests {
     use super::*;
     const G: &str = ENGINES[0].1;
+
+    /// The place of the window from an older version is still read, and known as one.
+    #[test]
+    fn letak_jendela() {
+        let old: Place = serde_json::from_str("[180,49,1380,829,false]").unwrap();
+        assert!((old.0, old.2, old.4, old.5) == (180, 1380, false, false));
+        let new = Place(1, 2, 3, 4, true, true);
+        assert!(serde_json::from_str::<Place>(&serde_json::to_string(&new).unwrap()).unwrap() == new);
+    }
 
     #[test]
     fn typed_without_https() {

@@ -101,13 +101,13 @@ pub unsafe fn IsIconic(h: HWND) -> BOOL {
 /// In full screen, the place from before it, as if that were a normal window.
 pub unsafe fn GetWindowPlacement(h: HWND, p: &mut WINDOWPLACEMENT) -> Result<()> {
     let w = win(h).ok_or_else(gone)?;
-    p.rcNormalPosition = host::NORMAL.get().unwrap_or_else(|| host::screen_rect(w.window.frame()));
+    p.rcNormalPosition = host::NORMAL.get().unwrap_or_else(|| host::rect_at(w.window.frame(), host::KEPT));
     p.showCmd = if w.window.isMiniaturized() { SW_SHOWMINIMIZED } else { SW_SHOWNORMAL }.0 as u32;
     Ok(())
 }
 
 pub unsafe fn SetWindowPlacement(h: HWND, p: &WINDOWPLACEMENT) -> Result<()> {
-    win(h).ok_or_else(gone)?.window.setFrame_display(host::from_screen(&p.rcNormalPosition), true);
+    win(h).ok_or_else(gone)?.window.setFrame_display(host::frame_at(&p.rcNormalPosition, host::KEPT), true);
     Ok(())
 }
 

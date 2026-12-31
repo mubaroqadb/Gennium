@@ -198,7 +198,12 @@ fn run(dir: PathBuf, private: bool, url: Option<String>) -> windows::core::Resul
         // A tab has to exist first: showing the window asks for a painting immediately.
         APP.with_borrow_mut(|a| a.as_mut().unwrap().start(url));
         if let Some(p) = APP.with_borrow_mut(|a| a.as_mut().unwrap().saved_place()) {
-            let r = RECT { left: p.0, top: p.1, right: p.2, bottom: p.3 };
+            // Up to version 1.4.5 it was kept in the pixels of the screen that the window was on.
+            let old = RECT { left: p.0, top: p.1, right: p.2, bottom: p.3 };
+            let k = if p.5 { None } else { NSScreen::screens(mtm()).iter().map(|s| (s.backingScaleFactor(), s)).find(|(k, s)| on(s, &old, *k)) };
+            let k = k.map_or(1.0, |(k, _)| host::KEPT / k);
+            let [left, top, right, bottom] = [p.0, p.1, p.2, p.3].map(|v| (v as f64 * k) as i32);
+            let r = RECT { left, top, right, bottom };
             // The screen may have been unplugged: the title bar must stay reachable.
             if r.right - r.left >= 400 && r.bottom - r.top >= 400 && reachable(&r) {
                 let _ = SetWindowPlacement(hwnd, &WINDOWPLACEMENT { rcNormalPosition: r, ..Default::default() });
@@ -213,13 +218,15 @@ fn run(dir: PathBuf, private: bool, url: Option<String>) -> windows::core::Resul
 
 /// The upper edge of a window is on one of the screens.
 fn reachable(r: &RECT) -> bool {
-    let k = host::scale();
+    NSScreen::screens(mtm()).iter().any(|s| on(&s, r, host::KEPT))
+}
+
+/// The same for one screen, with `k` pixels in a point.
+fn on(s: &NSScreen, r: &RECT, k: f64) -> bool {
     let tall = NSScreen::screens(mtm()).firstObject().map_or(0.0, |s| s.frame().size.height);
     let (x, y) = ((r.left + r.right) as f64 / 2.0 / k, tall - (r.top + 20) as f64 / k);
-    NSScreen::screens(mtm()).iter().any(|s| {
-        let f = s.visibleFrame();
-        x >= f.origin.x && x < f.origin.x + f.size.width && y >= f.origin.y && y < f.origin.y + f.size.height
-    })
+    let f = s.visibleFrame();
+    x >= f.origin.x && x < f.origin.x + f.size.width && y >= f.origin.y && y < f.origin.y + f.size.height
 }
 
 // ---- events ----

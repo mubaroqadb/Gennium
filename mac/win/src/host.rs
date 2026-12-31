@@ -130,14 +130,24 @@ pub(crate) fn screen_point(p: NSPoint) -> POINT {
     POINT { x: px(p.x * k), y: px((floor() - p.y) * k) }
 }
 
+/// Pixels in a point for the place of a window that is kept: always the same, whichever screen the window is on, now
+/// and at the next start.
+pub const KEPT: f64 = 2.0;
+
 pub(crate) fn screen_rect(r: NSRect) -> RECT {
-    let k = scale();
+    rect_at(r, scale())
+}
+
+pub(crate) fn rect_at(r: NSRect, k: f64) -> RECT {
     let (left, top) = (px(r.origin.x * k), px((floor() - r.origin.y - r.size.height) * k));
     RECT { left, top, right: left + px(r.size.width * k), bottom: top + px(r.size.height * k) }
 }
 
 pub(crate) fn from_screen(r: &RECT) -> NSRect {
-    let k = scale();
+    frame_at(r, scale())
+}
+
+pub(crate) fn frame_at(r: &RECT, k: f64) -> NSRect {
     let (w, h) = ((r.right - r.left) as f64 / k, (r.bottom - r.top) as f64 / k);
     NSRect::new(NSPoint::new(r.left as f64 / k, floor() - r.top as f64 / k - h), NSSize::new(w, h))
 }
@@ -382,7 +392,7 @@ define_class!(
         }
         #[unsafe(method(windowWillEnterFullScreen:))]
         fn full(&self, _n: &NSNotification) {
-            NORMAL.set(win(hwnd(*self.ivars())).map(|w| screen_rect(w.window.frame())));
+            NORMAL.set(win(hwnd(*self.ivars())).map(|w| rect_at(w.window.frame(), KEPT)));
         }
         #[unsafe(method(windowDidExitFullScreen:))]
         fn unfull(&self, _n: &NSNotification) {

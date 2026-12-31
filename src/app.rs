@@ -1274,7 +1274,7 @@ impl App {
         let show = SHOW_WINDOW_CMD(wp.showCmd as i32);
         let big = show == SW_SHOWMAXIMIZED || show == SW_SHOWMINIMIZED && wp.flags.contains(WPF_RESTORETOMAXIMIZED);
         let r = wp.rcNormalPosition;
-        let p = Some(Place(r.left, r.top, r.right, r.bottom, big));
+        let p = Some(Place(r.left, r.top, r.right, r.bottom, big, true));
         if p != self.place && Self::store(&self.dir, &mut self.save_warned, &mut self.modals, "jendela.json", &p) {
             self.place = p;
         }
