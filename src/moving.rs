@@ -149,7 +149,7 @@ impl App {
         set.sleep_secs = set.sleep_secs.clamp(5, 3600);
         set.burn_min = set.burn_min.clamp(1, 240);
         set.engine = set.engine.min(ENGINES.len() - 1);
-        engine::ASK.set(set.ask_dl);
+        engine::ASK.set(set.ask_dl || set.mister);
         crate::climb::ON.set(set.https_first);
         lang::set(set.lang);
         keys::set(&set.keys);

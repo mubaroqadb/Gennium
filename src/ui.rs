@@ -2193,7 +2193,7 @@ impl App {
                 }
                 13 => {
                     self.set.ask_dl = !self.set.ask_dl;
-                    engine::ASK.set(self.set.ask_dl);
+                    engine::ASK.set(self.set.ask_dl || self.set.mister);
                 }
                 14 => {
                     self.set.no_gpu = !self.set.no_gpu;
@@ -2738,6 +2738,9 @@ impl App {
                 }
                 Modal::ExtMenu => {
                     let mut v: Vec<Item> = self.ext_items().into_iter().map(|(id, name, on)| Item { look: Look::Row, glyph: "\u{EA86}", text: name, key: if on { "" } else { tr("Nonaktif") }.into(), on: false, ev: Some(Ev::Ext(ExtEv::Open(id))) }).collect();
+                    if self.set.mister && !self.private && crate::mister::here() {
+                        v.push(item("\u{E896}", crate::mister::NAME, "", Some(Ev::Mister)));
+                    }
                     for (n, a) in super::agent::KNOWN.iter().enumerate().filter(|(n, _)| self.agent_on(*n)) {
                         v.push(Item { key: if Self::agent_here(n).is_empty() { "" } else { tr("Tersambung") }.into(), ..cmd("\u{E950}", a.0, "", Cmd::Extensions) });
                     }

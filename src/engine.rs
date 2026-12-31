@@ -217,6 +217,8 @@ pub struct DlAsk {
     args: ICoreWebView2DownloadStartingEventArgs,
     hold: ICoreWebView2Deferral,
     op: ICoreWebView2DownloadOperation,
+    /// For a download manager.
+    pub file: crate::mister::File,
     /// The name and folder suggested by the engine.
     pub path: PathBuf,
 }
@@ -231,7 +233,9 @@ impl DlAsk {
             let ok = match to {
                 Some(p) => {
                     // When the engine refuses this location, it keeps its own: the usual download folder.
-                    let _ = self.args.SetResultFilePath(&HSTRING::from(p));
+                    if p != self.path {
+                        let _ = self.args.SetResultFilePath(&HSTRING::from(p));
+                    }
                     dl_begin(self.tab, &self.op)
                 }
                 None => self.args.SetCancel(true),
@@ -932,8 +936,9 @@ impl View {
                 )?;
             }
             if let Ok(w4) = web.cast::<ICoreWebView2_4>() {
+                let form = self.form.clone();
                 w4.add_DownloadStarting(
-                    &DownloadStartingEventHandler::create(Box::new(move |_, a| {
+                    &DownloadStartingEventHandler::create(Box::new(move |w, a| {
                         let Some(a) = a else { return Ok(()) };
                         let op = a.DownloadOperation()?;
                         // Extension packages (.crx) are not downloaded as files (which often fails): they are
@@ -947,7 +952,23 @@ impl View {
                         a.SetHandled(true)?; // the built-in panel is replaced by the Downloads page
                         if ASK.get() {
                             let hold = a.GetDeferral()?;
-                            post(Ev::DlAsk(DlAsk { tab: id, args: a, hold, op, path: path.into() }));
+                            let path = PathBuf::from(path);
+                            let mut size = 0;
+                            let _ = op.TotalBytesToReceive(&mut size);
+                            let set = w.as_ref().and_then(|w| w.Settings().ok()?.cast::<ICoreWebView2Settings2>().ok());
+                            let file = crate::mister::File {
+                                tab: id,
+                                url: dl_url(&op),
+                                last: dl_url(&op),
+                                name: path.file_name().map_or(String::new(), |n| n.to_string_lossy().into()),
+                                mime: read(|p| op.MimeType(p)),
+                                size: size.max(0) as u64,
+                                agent: set.map_or(String::new(), |s| read(|p| s.UserAgent(p))),
+                                form: form.get(),
+                                page: w.map_or(String::new(), |w| read(|p| w.Source(p))),
+                                ..Default::default()
+                            };
+                            post(Ev::DlAsk(DlAsk { tab: id, args: a, hold, op, file, path }));
                             return Ok(());
                         }
                         dl_begin(id, &op)

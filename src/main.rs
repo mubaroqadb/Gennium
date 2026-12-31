@@ -16,6 +16,7 @@ mod lang;
 mod logo;
 mod look;
 mod mcp;
+mod mister;
 mod media;
 mod note;
 mod passwords;
@@ -474,6 +475,7 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         WM_DRAIN => drain(),
         app::WM_SCENE => dispatch(Ev::SceneReady),
         app::WM_AGENT => dispatch(Ev::AgentMsg),
+        app::WM_HAND => dispatch(Ev::Handed),
         app::WM_EXT => dispatch(Ev::ExtMsg),
         app::WM_TRANSLATE => dispatch(Ev::TrMsg),
         app::WM_MEDIA => dispatch(Ev::MediaMsg),

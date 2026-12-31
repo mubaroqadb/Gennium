@@ -3,6 +3,7 @@ use super::agent::{CURSOR, KNOWN};
 use super::ui::*;
 use super::*;
 use crate::crx::{self, Held, Info, Wait};
+use crate::mister;
 use crate::engine::POP_ID;
 use crate::shop;
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
@@ -114,6 +115,11 @@ pub(super) const LIST: u8 = 12;
 /// Switch an AI agent on or off, and copy what connects it.
 pub(super) const AGENT: u8 = 13;
 pub(super) const CONNECT: u8 = 14;
+/// Mister Download Manager: hand downloads to it or not, its window, its website, and its source code.
+pub(super) const MISTER: u8 = 15;
+pub(super) const MISTER_SHOW: u8 = 16;
+pub(super) const MISTER_SITE: u8 = 17;
+pub(super) const MISTER_CODE: u8 = 18;
 
 impl App {
     /// Bring the ad blocker in line with the settings, in the open tabs as well.
@@ -488,6 +494,14 @@ impl App {
             LIST => self.open_page(Page::Extensions),
             AGENT => self.switch_agent(i),
             CONNECT => self.copy_agent(i),
+            MISTER => {
+                self.set.mister = !self.set.mister;
+                engine::ASK.set(self.set.ask_dl || self.set.mister);
+                self.save_settings();
+            }
+            MISTER_SHOW => self.show_mister(),
+            MISTER_SITE => self.open_new(mister::SITE),
+            MISTER_CODE => self.open_new(mister::SOURCE),
             PUZZLE => self.modals.push(Modal::ExtMenu),
             LOAD if !self.private => self.modals.push(Modal::LoadMenu),
             LOAD => {}
@@ -723,7 +737,7 @@ impl App {
 
     /// Width of the extension cluster on the toolbar: the puzzle button plus one icon per pinned extension.
     pub(super) fn ext_w(&self) -> i32 {
-        if self.tool(super::ui::EXTS) && (self.live_exts().next().is_some() || !self.private && !self.set.agents.is_empty()) {
+        if self.tool(super::ui::EXTS) && (self.live_exts().next().is_some() || !self.private && (self.set.mister || !self.set.agents.is_empty())) {
             self.s(38) + self.ext_bar().len() as i32 * self.s(34)
         } else {
             0
@@ -777,10 +791,11 @@ impl App {
         let rh = s(TWO_ROW);
         let list: Vec<usize> = self.live_exts().map(|(i, _)| i).collect();
         self.last_row.set((i32::MIN, 0));
-        // Agents are no extensions of the web engine, but for the user they are: something that uses Gennium, and that can be
-        // switched on and off.
+        // The download manager and the agents are no extensions of the web engine, but for the user they are: something that
+        // works with Gennium, and that can be switched on and off.
         let agents = if self.private { 0 } else { KNOWN.len() as i32 };
-        self.scroll_max = (s(14 + BELOW + 20 + if agents > 0 { 74 } else { 0 }) + (list.len() as i32 + agents) * rh - (area.bottom - area.top)).max(0);
+        let own = !self.private as i32;
+        self.scroll_max = (s(14 + BELOW + 20 + if agents > 0 { 74 } else { 0 }) + (list.len() as i32 + own + agents) * rh - (area.bottom - area.top)).max(0);
         let y0 = area.top + s(14) - self.scroll;
         let hero = rect(x, y0, w, s(HERO));
         let bw = c.text_width(tr("Toko"), &self.fonts.semi) + s(62);
@@ -795,7 +810,7 @@ impl App {
             _ if self.private => tr("Ekstensi tidak berjalan di jendela privat."),
             _ => tr("Belum ada ekstensi. Buka Toko untuk memilih satu."),
         };
-        let count = list.len() + (0..agents).filter(|n| self.agent_on(*n as usize)).count();
+        let count = list.len() + (own > 0 && self.set.mister && mister::here()) as usize + (0..agents).filter(|n| self.agent_on(*n as usize)).count();
         let sub = if count > 0 || agents == 0 { trf("{} terpasang", &[&count]) } else { none.into() };
         self.hero(&c, hero, tr("Ekstensi"), &sub, if able { bw + load } else { 0 }, if agents > 0 { "" } else { none });
         if able {
@@ -811,7 +826,10 @@ impl App {
             }
         }
         let y1 = y0 + s(BELOW);
-        let mut below = y1 + list.len() as i32 * rh;
+        if own > 0 {
+            self.paint_mister(&c, rect(x, y1 + list.len() as i32 * rh, w, rh));
+        }
+        let mut below = y1 + (list.len() as i32 + own) * rh;
         if agents > 0 {
             c.text(tr("Agen AI"), &rect(x, below + s(14), w, s(28)), &self.fonts.title, k.text, LEFT);
             c.text(tr("Tiap agen bekerja di tab sendiri, dengan izinmu untuk tiap situs"), &rect(x, below + s(42), w, s(20)), &self.fonts.ui, k.dim, LEFT);
@@ -873,6 +891,42 @@ impl App {
             let l = x + s(58);
             self.two_lines(&c, l, end - s(8), cy, &name, held.as_ref().unwrap_or(&about), if on { k.text } else { k.dim });
         }
+    }
+
+    pub(super) fn show_mister(&mut self) {
+        if let Err(e) = mister::show() {
+            self.modals.push(Modal::Msg(format!("{}\n\n{e}", trf("{} tidak ditemukan di komputer ini.", &[&mister::NAME]))));
+        }
+    }
+
+    fn paint_mister(&mut self, c: &Canvas, r: RECT) {
+        let k = self.col();
+        let dpi = self.dpi;
+        let s = move |v: i32| v * dpi / 96;
+        if r.top > self.content.bottom || r.bottom < self.content.top {
+            return;
+        }
+        self.flat_row(c, &r, 0.0);
+        let (here, cy) = (mister::here(), (r.top + r.bottom) / 2);
+        let on = here && self.set.mister;
+        self.badge(c, mister::SITE, mister::NAME, r.left + s(18), cy - s(14), s(28), None);
+        let mut end = r.right - s(18);
+        if here {
+            let t = rect(end - s(40), cy - s(11), s(40), s(22));
+            self.toggle(c, end, cy, on as u8 as f32);
+            self.hits.push((inset(&t, -s(6)), Hit::Ext(0, MISTER)));
+            end = t.left - s(14);
+        }
+        if on || !here {
+            let (label, what) = if here { ("Buka", MISTER_SHOW) } else { ("Dapatkan", MISTER_SITE) };
+            let bw = c.text_width(tr(label), &self.fonts.semi) + s(36);
+            self.pill(c, rect(end - bw, cy - s(KNOB / 2), bw, s(KNOB)), "", label, Hit::Ext(0, what), !here);
+            end -= bw + s(10);
+        }
+        self.button(c, rect(end - s(30), cy - s(15), s(30), s(30)), "\u{E943}", Hit::Ext(0, MISTER_CODE), true, Some(k.dim));
+        end -= s(38);
+        let about = trf(if on { "Menerima unduhan dari Gennium. Buatan {}" } else { "Pengunduh sumber terbuka buatan {}" }, &[&mister::BY]);
+        self.two_lines(c, r.left + s(58), end, cy, mister::NAME, &about, if on { k.text } else { k.dim });
     }
 
     fn paint_agent(&mut self, c: &Canvas, r: RECT, n: usize) {

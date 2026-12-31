@@ -32,6 +32,8 @@ mod logo;
 mod look;
 #[path = "../../src/mcp.rs"]
 mod mcp;
+#[path = "../../src/mister.rs"]
+mod mister;
 #[path = "../../src/media.rs"]
 mod media;
 mod menu;
@@ -357,6 +359,7 @@ fn hear(e: Event) -> bool {
             app::WM_DRAIN => drain(),
             app::WM_SCENE => dispatch(Ev::SceneReady),
             app::WM_AGENT => dispatch(Ev::AgentMsg),
+            app::WM_HAND => dispatch(Ev::Handed),
             app::WM_EXT => dispatch(Ev::ExtMsg),
             app::WM_TRANSLATE => dispatch(Ev::TrMsg),
             app::WM_MEDIA => dispatch(Ev::MediaMsg),

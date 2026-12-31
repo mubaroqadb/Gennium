@@ -72,6 +72,8 @@ pub const WM_DRAIN: u32 = WM_APP + 1;
 pub const WM_SCENE: u32 = WM_APP + 2;
 /// An AI agent asks for something; see `src/mcp.rs`.
 pub const WM_AGENT: u32 = WM_APP + 40;
+/// Mister Download Manager has taken a download, or has not.
+pub const WM_HAND: u32 = WM_APP + 41;
 /// Title and explanation when a site has no encryption.
 const PLAIN: (&str, &str) = ("Situs ini tidak mendukung koneksi aman", "Orang di jaringan yang sama bisa membaca dan mengubah isinya");
 /// How long a site gets to answer with encryption before the user is asked.
@@ -271,6 +273,9 @@ pub enum Ev {
     DlNew(u64, engine::DlOp),
     /// A download that waits for the user to choose where to save it.
     DlAsk(engine::DlAsk),
+    Handed,
+    /// Open the window of Mister Download Manager.
+    Mister,
     /// The zoom of a page changed without Gennium's buttons.
     Zoomed(u64),
     DlTick,
@@ -700,6 +705,9 @@ pub struct App {
     pub(super) copied: bool,
     /// The agent whose command was copied last.
     agent_copied: Option<usize>,
+    /// Downloads that wait for the answer of Mister Download Manager, by number.
+    handing: Vec<(u64, engine::DlAsk)>,
+    handed: u64,
     tab_w: i32,
     scroll: i32,
     typed: bool,
@@ -865,7 +873,7 @@ impl App {
         engine::STILL.set(set.no_autoplay);
         crate::climb::ON.set(set.https_first);
         engine::WARN.set(set.warn_sites);
-        engine::ASK.set(set.ask_dl);
+        engine::ASK.set(set.ask_dl || set.mister);
         let marks = load(&dir, "bookmark.json").unwrap_or_else(|| {
             [("Wikipedia", "https://www.wikipedia.org/"), ("OpenStreetMap", "https://www.openstreetmap.org/"), ("Internet Archive", "https://archive.org/")]
                 .map(|(t, u)| Bookmark { url: u.into(), title: t.into(), ..Default::default() })
@@ -925,6 +933,8 @@ impl App {
             dragged: false,
             copied: false,
             agent_copied: None,
+            handing: Vec::new(),
+            handed: 0,
             tab_w: 1,
             scroll: 0,
             typed: false,
@@ -2834,7 +2844,9 @@ impl App {
                 let to = self.dl_again(a.op()).map(|n| self.dl_path(n));
                 a.answer(to.as_deref());
             }
-            Ev::DlAsk(a) => self.modals.push(Modal::SaveAs(Save::File(a))),
+            Ev::DlAsk(a) => self.dl_held(a),
+            Ev::Handed => self.dl_handed(),
+            Ev::Mister => self.show_mister(),
             Ev::Zoomed(id) => {
                 if let Some(i) = self.index(id) {
                     if self.tabs[i].zoom_due {
@@ -2847,14 +2859,8 @@ impl App {
             }
             Ev::DlNew(id, op) => {
                 self.dl_new(id, op);
-                // A download link is not a page: the address returns to the page being shown.
-                if let Some(i) = self.index(id) {
-                    let src = self.tabs[i].view.as_ref().map(|v| v.source()).unwrap_or_default();
-                    if src.starts_with("http") || src.starts_with("file") {
-                        self.tabs[i].url = src;
-                    } else {
-                        self.tabs[i].page = Page::Downloads;
-                    }
+                if let Some(i) = self.dl_left(id) {
+                    self.tabs[i].page = Page::Downloads;
                 }
             }
             Ev::SideTick => {

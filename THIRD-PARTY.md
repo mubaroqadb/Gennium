@@ -4,6 +4,8 @@
 
 `mac/ekstensi/ublock-origin-lite.crx` is [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home), © Raymond Hill, as published in the Chrome Web Store. It is a program of its own, unchanged, under the [GNU General Public License v3](https://www.gnu.org/licenses/gpl-3.0.html); its license is inside the package.
 
+[Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager), © Ahmed Nefzaoui, can take the downloads of Gennium when the user has installed it and switched that on under Extensions. It is a program of its own, under the [GNU General Public License v3 or later](https://www.gnu.org/licenses/gpl-3.0.html). Gennium neither contains nor distributes any part of it; `src/mister.rs` speaks to it in the way that its documentation describes for other programs.
+
 Gennium is based on earlier code under the MIT License:
 
 > MIT License

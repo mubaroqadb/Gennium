@@ -83,6 +83,8 @@ pub struct Settings {
     pub downloads: String,
     /// Ask where to save each file.
     pub ask_dl: bool,
+    /// Hand downloads to Mister Download Manager; see `src/mister.rs`.
+    pub mister: bool,
     /// The web engine draws without the graphics card.
     pub no_gpu: bool,
     /// Sites without a dark mode are darkened while Gennium itself is dark.
@@ -154,6 +156,7 @@ impl Default for Settings {
             keys: Vec::new(),
             downloads: String::new(),
             ask_dl: false,
+            mister: false,
             no_gpu: false,
             web_dark: false,
             plain_icons: false,

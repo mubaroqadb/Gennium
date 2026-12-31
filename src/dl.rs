@@ -290,6 +290,62 @@ impl App {
         self.dl_poll();
     }
 
+    /// A download that waits for a place: Mister Download Manager takes it, the user chooses, or it goes to the usual folder.
+    pub(super) fn dl_held(&mut self, a: engine::DlAsk) {
+        let f = a.file.clone();
+        let i = self.index(f.tab);
+        // What a private window or a tab that leaves nothing behind loads is not for the list of another program.
+        let hidden = self.private || i.is_none_or(|i| self.tabs[i].burn.is_some());
+        if !self.set.mister || hidden || !f.free() || !crate::mister::here() {
+            return self.dl_place(a);
+        }
+        let view = i.and_then(|i| self.tabs[i].view.as_ref());
+        self.handed += 1;
+        self.handing.push((self.handed, a));
+        let url = f.url.clone();
+        let offer = crate::mister::Offer::new(self.handed, f, self.hwnd, WM_HAND);
+        if let Some(v) = view {
+            v.cookies_for(&url, move |c| offer.with(c));
+        }
+    }
+
+    fn dl_place(&mut self, a: engine::DlAsk) {
+        if self.set.ask_dl {
+            return self.modals.push(Modal::SaveAs(Save::File(a)));
+        }
+        let to = a.path.clone();
+        a.answer(Some(&to));
+    }
+
+    /// The answers of Mister Download Manager. What it did not take is downloaded here.
+    pub(super) fn dl_handed(&mut self) {
+        for (n, taken) in crate::mister::done() {
+            let Some(at) = self.handing.iter().position(|h| h.0 == n) else { continue };
+            let a = self.handing.remove(at).1;
+            if !taken {
+                self.dl_place(a);
+                continue;
+            }
+            let tab = a.file.tab;
+            a.answer(None);
+            // A tab that was opened for the download alone has done its work.
+            if let Some(i) = self.dl_left(tab) {
+                if self.tabs.len() > 1 { self.close(i, true) } else { self.tabs[i].page = Page::Home }
+            }
+        }
+    }
+
+    /// A download link is not a page: the address returns to the page being shown. The tab, when there is none.
+    pub(super) fn dl_left(&mut self, tab: u64) -> Option<usize> {
+        let i = self.index(tab)?;
+        let src = self.tabs[i].view.as_ref().map(|v| v.source()).unwrap_or_default();
+        if !src.starts_with("http") && !src.starts_with("file") {
+            return Some(i);
+        }
+        self.tabs[i].url = src;
+        None
+    }
+
     /// Start downloading an item from the media menu. It no longer depends on the tab it came from.
     pub(super) fn dl_media(&mut self, item: crate::media::MediaItem, cookie: String, keep: bool, dir: Option<PathBuf>) {
         let dir = dir.map_or_else(|| self.set.downloads.clone(), |d| d.display().to_string());

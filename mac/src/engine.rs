@@ -334,6 +334,8 @@ type Place = RcBlock<dyn Fn(*mut NSURL)>;
 pub struct DlAsk {
     load: Rc<Load>,
     go: Option<Place>,
+    /// For a download manager.
+    pub file: crate::mister::File,
     /// The suggested name and folder.
     pub path: PathBuf,
 }
@@ -357,10 +359,10 @@ impl Drop for DlAsk {
 }
 
 /// Find a place for a new file, or let the user choose one. `go` is told where it is.
-fn settle(l: Rc<Load>, name: &str, go: &DynBlock<dyn Fn(*mut NSURL)>) {
+fn settle(l: Rc<Load>, name: &str, go: &DynBlock<dyn Fn(*mut NSURL)>, file: crate::mister::File) {
     let to = free_place(&FOLDER.with_borrow(|f| crate::media::target_dir(f)), name);
     if ASK.get() {
-        post(Ev::DlAsk(DlAsk { load: l, go: Some(go.copy()), path: to }));
+        post(Ev::DlAsk(DlAsk { load: l, go: Some(go.copy()), file, path: to }));
     } else {
         begin(&l, &to, go);
     }
@@ -1239,7 +1241,7 @@ define_class!(
                     }
                 }
             });
-            settle(l, &name.to_string(), &go);
+            settle(l, &name.to_string(), &go, Default::default());
         }
         // Not among the published methods: which requests the block list stopped. Never called when it is missing.
         #[unsafe(method(_webView:contentRuleListWithIdentifier:performedAction:forURL:))]
@@ -1410,7 +1412,23 @@ define_class!(
                 return post(Ev::InstallCrx(id));
             }
             let Some(p) = self.page() else { return go.call((std::ptr::null_mut(),)) };
-            settle(self.load(p.id, url, Some(d.retain()), r.expectedContentLength().max(0)), &name, go);
+            // SAFETY: on the main thread.
+            let (ask, page) = unsafe { (d.originalRequest(), p.web().backForwardList().currentItem().map(|i| i.URL())) };
+            let head = |n: &NSString| ask.as_ref().and_then(|a| a.valueForHTTPHeaderField(n)).map_or(String::new(), |v| v.to_string());
+            let size = r.expectedContentLength().max(0);
+            let file = crate::mister::File {
+                tab: p.id,
+                url: ask.as_ref().and_then(|a| a.URL()?.absoluteString()).map_or_else(|| url.clone(), |u| u.to_string()),
+                last: url.clone(),
+                name: name.clone(),
+                mime: r.MIMEType().map_or(String::new(), |m| m.to_string()),
+                size: size as u64,
+                agent: head(ns_string!("User-Agent")),
+                form: ask.as_ref().and_then(|a| a.HTTPMethod()).is_some_and(|m| m.to_string() != "GET"),
+                page: page.and_then(|u| u.absoluteString()).map_or(String::new(), |u| u.to_string()),
+                ..Default::default()
+            };
+            settle(self.load(p.id, url, Some(d.retain()), size), &name, go, file);
         }
         #[unsafe(method(downloadDidFinish:))]
         fn whole(&self, d: &WKDownload) {

@@ -325,6 +325,8 @@ pub fn dl_can_resume(_op: &DlOp) -> bool {
 pub struct DlAsk {
     load: Rc<Load>,
     open: bool,
+    /// For a download manager.
+    pub file: crate::mister::File,
     /// The suggested name and folder.
     pub path: PathBuf,
 }
@@ -372,6 +374,19 @@ fn begun(d: &wk::Download) {
         let dir = FOLDER.with_borrow(|f| crate::media::target_dir(f));
         let to = free_place(&dir, name);
         let total = d.response().map_or(0, |r| r.content_length() as i64);
+        let ask = d.request();
+        let file = crate::mister::File {
+            tab: page.as_ref().map_or(OWN_ID, |p| p.id),
+            url: ask.as_ref().and_then(|a| a.uri()).map_or_else(|| url.clone(), |u| u.to_string()),
+            last: url.clone(),
+            name: name.to_string(),
+            mime: d.response().and_then(|r| r.mime_type()).map_or(String::new(), |m| m.to_string()),
+            size: total.max(0) as u64,
+            agent: settings().user_agent().map_or(String::new(), |a| a.to_string()),
+            form: ask.and_then(|a| a.http_method()).is_some_and(|m| m != "GET"),
+            page: page.as_ref().and_then(|p| p.web.back_forward_list()?.current_item()?.uri()).map_or(String::new(), |u| u.to_string()),
+            ..Default::default()
+        };
         let l = Rc::new(Load { tab: page.map_or(OWN_ID, |p| p.id), url, run: d.clone(), path: RefCell::new(to.clone()), size: Cell::new((0, total)), end: Cell::new(None) });
         let w = Rc::downgrade(&l);
         d.connect_failed(move |_, e| {
@@ -393,7 +408,7 @@ fn begun(d: &wk::Download) {
             LOADS.with_borrow_mut(|a| a.retain(|x| !Rc::ptr_eq(x, &l)));
         });
         if ASK.get() {
-            post(Ev::DlAsk(DlAsk { load: l, open: true, path: to }));
+            post(Ev::DlAsk(DlAsk { load: l, open: true, file, path: to }));
         } else {
             begin(&l, &to);
         }
