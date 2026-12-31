@@ -471,7 +471,12 @@ fn connect(name: &str, exe: &str, profile: Option<String>, data: Option<String>)
         "Claude Code" => format!("claude mcp add --scope user gennium {}{end} \"{exe}\" {rest}", env("--env")),
         "Codex" => format!("codex mcp add gennium {}{end} \"{exe}\" {rest}", env("--env")),
         "Gemini CLI" => format!("gemini mcp add --scope user {}gennium \"{exe}\" {end} {rest}", env("--env")),
-        "OpenCode" => format!("opencode mcp add gennium --global {}{end} \"{exe}\" {rest}", env("--env")),
+        // Version 1, which npm still installs, always writes for all folders and does not know --global.
+        "OpenCode" => {
+            let add = |all: &str| format!("opencode mcp add gennium {all}{}{end} \"{exe}\" {rest}", env("--env"));
+            let (new, old) = (add("--global "), add(""));
+            if cfg!(windows) { format!("{new}; if (!$?) {{ {old} }}") } else { format!("{new} || {old}") }
+        }
         _ => {
             let mut own = json!({ "command": exe, "args": args });
             if let Some(d) = &data {
@@ -503,7 +508,10 @@ mod tests {
         let own = |n| connect(n, "/A b/Gennium", None, None);
         assert_eq!(own("Claude Code"), format!("claude mcp add --scope user gennium {end} \"/A b/Gennium\" --mcp"));
         assert_eq!(own("Gemini CLI"), format!("gemini mcp add --scope user gennium \"/A b/Gennium\" {end} --mcp"));
-        assert_eq!(connect("OpenCode", "/g", Some("--profile=kerja".into()), Some("/d e".into())), format!("opencode mcp add gennium --global --env \"GENNIUM_DATA=/d e\" {end} \"/g\" --mcp --profile=kerja"));
+        let rest = format!("--env \"GENNIUM_DATA=/d e\" {end} \"/g\" --mcp --profile=kerja");
+        let (new, old) = (format!("opencode mcp add gennium --global {rest}"), format!("opencode mcp add gennium {rest}"));
+        let both = if cfg!(windows) { format!("{new}; if (!$?) {{ {old} }}") } else { format!("{new} || {old}") };
+        assert_eq!(connect("OpenCode", "/g", Some("--profile=kerja".into()), Some("/d e".into())), both);
         // {"args":["--mcp"],"command":"/g"}
         assert_eq!(connect("Cursor", "/g", None, None), "cursor://anysphere.cursor-deeplink/mcp/install?name=gennium&config=eyJhcmdzIjpbIi0tbWNwIl0sImNvbW1hbmQiOiIvZyJ9");
         assert!(serde_json::from_str::<Value>(&own("Agen lain")).unwrap()["mcpServers"]["gennium"]["args"][0] == "--mcp");
