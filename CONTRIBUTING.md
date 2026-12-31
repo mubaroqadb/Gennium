@@ -36,7 +36,8 @@ For anything larger than a small fix, open an issue first so we can agree on the
 | --- | --- |
 | `src/` | The browser, shared by all editions: window, tabs, drawing, settings, start page, and extensions |
 | `src/look.rs` | Name, colors, and page addresses |
-| `src/scene.rs`, `src/sky.rs`, `src/orbs.rs`, `src/mark.rs`, `src/glyph.rs` | The wallpapers, the sky above the built-in pages, the shapes of the logo, the comet, and the leaf, and the icons |
+| `src/rail.rs`, `src/finder.rs` | The tabs at the side with their memory, and the box of a new tab with its landscape |
+| `src/scene.rs`, `src/sky.rs`, `src/mark.rs`, `src/glyph.rs` | The wallpapers, the shapes of the logo, the comet, and the leaf, and the icons |
 | `src/engine.rs` | WebView2 |
 | `src/webkit.rs`, `src/socks.rs` | Scripts for pages in WebKit, and the proxy for encrypted DNS, both on macOS and Linux |
 | `src/climb.rs`, `src/doh.rs` | HTTPS first, and encrypted DNS |

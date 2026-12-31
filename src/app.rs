@@ -257,7 +257,6 @@ pub enum Ev {
     Section(usize),
     /// Refill the time of a Meteor tab.
     Refuel(u64),
-    PickImage,
     ForceQuit,
     PopMove(i32, i32),
     PopClick(i32, i32),
@@ -605,7 +604,7 @@ fn colors(dark: bool, black: bool) -> Colors {
 /// Height of the notification card below the toolbar.
 const NOTICE: i32 = 66;
 
-struct Fonts { ui: Font, semi: Font, title: Font, hello: Font, big: Font, bold: Font, small: Font, icon: Font, clock: Font, head: Font, tiny: Font, find: Font }
+struct Fonts { ui: Font, semi: Font, title: Font, hello: Font, big: Font, bold: Font, small: Font, icon: Font, head: Font, tiny: Font, find: Font }
 
 impl Fonts {
     fn new(d: i32) -> Self {
@@ -619,7 +618,6 @@ impl Fonts {
             bold: Font::new(s(14), 400, false),
             small: Font::new(s(12), 400, false),
             icon: Font::new(s(14), 400, true),
-            clock: Font::new(s(88), 300, false),
             tiny: Font::new(s(10), 400, true),
             find: Font::new(s(19), 400, false),
             head: Font::new(s(26), 350, false),
@@ -713,8 +711,6 @@ pub struct App {
     user_full: bool,
     windowed: Option<(Long, WINDOWPLACEMENT)>,
     wall: Option<(String, Surface)>,
-    /// The sky on top of the page that is open.
-    sky: std::cell::RefCell<Option<(crate::orbs::Sky, Surface)>>,
     painting: Option<std::sync::mpsc::Receiver<Painted>>,
     mem: Vec<Share>,
     minute: u16,
@@ -933,7 +929,6 @@ impl App {
             user_full: false,
             windowed: None,
             wall: None,
-            sky: Default::default(),
             painting: None,
             mem: vec![],
             minute: 99,
@@ -2929,7 +2924,6 @@ impl App {
                     self.tabs[i].burn = Some(end);
                 }
             }
-            Ev::PickImage => self.modals.push(Modal::PickImage),
             Ev::ForceQuit => {
                 self.dl_guard(None);
                 self.save_all();
@@ -3331,9 +3325,6 @@ impl App {
         }
         if self.intro.is_none() && self.tabs[self.active].page != Page::Home || self.minimized {
             self.wall = None; // the wallpaper bitmap is only kept while the start page is in use
-        }
-        if matches!(&self.tabs[self.active], t if t.page == Page::Home || t.page == Page::Web && t.err.is_none()) || self.minimized {
-            self.sky.take();
         }
         if self.intro.is_none() && self.tabs[self.active].page != Page::Settings || self.minimized {
             self.thumbs.clear();

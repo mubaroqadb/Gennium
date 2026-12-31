@@ -17,7 +17,6 @@ mod logo;
 mod look;
 mod media;
 mod note;
-mod orbs;
 mod passwords;
 mod scene;
 mod shell;

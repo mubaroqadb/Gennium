@@ -292,7 +292,7 @@ impl App {
                 self.hits.push((cr, Hit::Carbon));
                 end = cr.left - s(3);
             }
-            if self.doused.is_none() {
+            if self.doused.is_none() && self.set.mem_limit > 0 {
                 // Measured with zeros, so that it does not come and go with the digits.
                 let wide = |t: &str| c.text_width(&t.chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect::<String>(), &self.fonts.title);
                 let x = l + wide(&label) + s(5);

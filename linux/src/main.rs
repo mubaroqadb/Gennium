@@ -42,8 +42,6 @@ mod note;
 mod passwords;
 #[path = "../../mac/src/rules.rs"]
 mod rules;
-#[path = "../../src/orbs.rs"]
-mod orbs;
 #[path = "../../src/scene.rs"]
 mod scene;
 mod secret;

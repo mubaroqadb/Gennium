@@ -4,7 +4,6 @@ use super::ext::LIST;
 use super::ui::*;
 use super::*;
 use crate::crx;
-use crate::orbs::Orb;
 use crate::shop::{self, Catalog, Entry, Works};
 
 /// Search on the website of the Chrome Web Store.
@@ -79,8 +78,8 @@ impl App {
         let hero = rect(x, y0, w, s(HERO));
         let sub = if shop.old(&shop::today()) { trf("Daftar ini dari {}. Yang lebih baru belum bisa diambil.", &[&shop.made]) } else { tr("Ekstensi yang sudah dicoba di Gennium").into() };
         let bw = c.text_width(tr("Terpasang"), &self.fonts.semi) + s(62);
-        self.hero(&c, buf, hero, tr("Toko"), &sub, bw, Orb::Moons, "");
-        self.pill(&c, rect(hero.right - s(16) - bw, y0 + s((HERO - KNOB) / 2), bw, s(KNOB)), "\u{EA86}", "Terpasang", Hit::Ext(0, LIST), false);
+        self.hero(&c, hero, tr("Toko"), &sub, bw, "");
+        self.pill(&c, rect(hero.right - bw, y0 + s((HERO - KNOB) / 2), bw, s(KNOB)), "\u{EA86}", "Terpasang", Hit::Ext(0, LIST), false);
         let y1 = y0 + s(BELOW);
         // All buttons are as wide as the widest word on them.
         let kw = ["Pasang", "Terpasang", "Mengunduh…"].iter().map(|t| c.text_width(tr(t), &self.fonts.semi)).max().unwrap_or(0) + s(28);

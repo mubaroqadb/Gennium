@@ -39,8 +39,6 @@ mod note;
 mod passwords;
 mod renew;
 mod rules;
-#[path = "../../src/orbs.rs"]
-mod orbs;
 #[path = "../../src/scene.rs"]
 mod scene;
 mod secret;

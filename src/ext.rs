@@ -1,7 +1,6 @@
 //! Extensions in the application: the list, toolbar buttons, small windows, and the Extensions page.
 use super::ui::*;
 use super::*;
-use crate::orbs::Orb;
 use crate::crx::{self, Held, Info, Wait};
 use crate::engine::POP_ID;
 use crate::shop;
@@ -787,9 +786,9 @@ impl App {
             _ if self.private => tr("Ekstensi tidak berjalan di jendela privat."),
             _ => tr("Belum ada ekstensi. Buka Toko untuk memilih satu."),
         };
-        self.hero(&c, buf, hero, tr("Ekstensi"), &trf("{} terpasang", &[&list.len()]), if able { bw + load } else { 0 }, Orb::Moons, none);
+        self.hero(&c, hero, tr("Ekstensi"), &trf("{} terpasang", &[&list.len()]), if able { bw + load } else { 0 }, none);
         if able {
-            self.pill(&c, rect(hero.right - s(16) - bw, y0 + s((HERO - KNOB) / 2), bw, s(KNOB)), "\u{E719}", "Toko", Hit::Ext(0, SHOP), false);
+            self.pill(&c, rect(hero.right - bw, y0 + s((HERO - KNOB) / 2), bw, s(KNOB)), "\u{E719}", "Toko", Hit::Ext(0, SHOP), false);
         }
         // It has to be here: the puzzle icon only appears on the toolbar once an extension is installed.
         if able && !self.private {

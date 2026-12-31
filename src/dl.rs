@@ -2,7 +2,6 @@
 //! bytes actually received, not estimated.
 use super::ui::*;
 use super::*;
-use crate::orbs::Orb;
 use std::sync::atomic::Ordering::Relaxed;
 #[cfg(windows)]
 use windows::Win32::Storage::FileSystem::{GetDriveTypeW, FILE_SHARE_READ, FILE_SHARE_WRITE};
@@ -508,13 +507,13 @@ impl App {
         if let Some((well, text)) = self.dl_news() {
             let a = op(self.ac());
             let (icon, ink) = if well { (self.on_grad(), self.on_grad()) } else { (0xe0263c, k.text) };
-            if well { c.round(&r, s(16), a) } else { c.round(&r, s(16), op(lerp(k.field, 0xe0263c, 0.18))) }
+            if well { c.round(&r, s(10), a) } else { c.round(&r, s(10), op(lerp(k.field, 0xe0263c, 0.18))) }
             c.text(if well { "\u{E73E}" } else { "\u{E7BA}" }, &rect(r.left + s(9), r.top, s(16), r.bottom - r.top), &self.fonts.icon, icon, CENTER);
             c.text(&text, &RECT { left: r.left + s(32), right: r.right - s(12), ..r }, &self.fonts.small, ink, LEFT);
             return self.hits.push((r, Hit::Downloads));
         }
         if g > 0.0 {
-            c.round(&r, s(16), ((g * 255.0) as u32) << 24 | k.hover);
+            c.round(&r, s(10), ((g * 255.0) as u32) << 24 | k.hover);
         }
         let (text, part) = self.dl_label();
         let bar = rect(r.left + s(9), (r.top + r.bottom) / 2 - s(2), s(24), s(5));
@@ -551,9 +550,9 @@ impl App {
         let gone = self.dls.iter().filter(|d| d.gone).count();
         let bw = if gone > 0 { c.text_width(tr("Bersihkan yang hilang"), &self.fonts.semi) + s(62) } else { 0 };
         let sub = if gone > 0 { format!("{sub}  ·  {}", trf("{} hilang", &[&gone])) } else { sub };
-        self.hero(&c, buf, rect(x, y0, w, s(HERO)), tr("Unduhan"), &sub, bw, Orb::Comet, if n == 0 { tr("Belum ada unduhan") } else { "" });
+        self.hero(&c, rect(x, y0, w, s(HERO)), tr("Unduhan"), &sub, bw, if n == 0 { tr("Belum ada unduhan") } else { "" });
         if gone > 0 {
-            self.pill(&c, rect(x + w - s(16) - bw, y0 + s((HERO - KNOB) / 2), bw, s(KNOB)), "\u{E74D}", "Bersihkan yang hilang", Hit::Dl(0, TIDY), false);
+            self.pill(&c, rect(x + w - bw, y0 + s((HERO - KNOB) / 2), bw, s(KNOB)), "\u{E74D}", "Bersihkan yang hilang", Hit::Dl(0, TIDY), false);
         }
         let mut y = y0 + s(BELOW);
         for at in 0..n {

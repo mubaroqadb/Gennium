@@ -1,7 +1,6 @@
 //! Everything visible: toolbar, start page, settings, lists, menus, and dialogs. There are no native Windows
 //! widgets here except the address box.
 use super::*;
-use crate::orbs::{self, Orb};
 
 /// `group` marker on the Rename popup that means "create a new profile" instead of renaming a group.
 const PROFILE_NEW: u8 = 255;
@@ -18,7 +17,7 @@ pub(super) const MARK_NAME: u8 = 251;
 const FOLDER_SHOW: usize = 14;
 /// The `tag` of the panel about a site.
 const SITE_TAG: u8 = 22;
-/// Height of the sky on a page that has nothing to list.
+/// Height of the title and the picture on a page that has nothing to list.
 pub(super) const SKY_H: i32 = 320;
 
 /// Encrypted DNS servers (DoH): name, description, address. The first is the system default, the last a custom
@@ -47,8 +46,6 @@ pub(super) const SECTIONS: [(&str, &str, &str, &str); 10] = [
     ("Profil dan data", "Profil, impor, dan ekspor", "\u{E77B}", ""),
     ("Tentang", "Versi dan mesin", "\u{E946}", ""),
 ];
-/// What stands in the sky above each of them.
-const ORBS: [Orb; SECTIONS.len()] = [Orb::Rings, Orb::Aurora, Orb::Moons, Orb::Comet, Orb::Eclipse, Orb::Lines, Orb::Pulsar, Orb::Shower, Orb::Moon, Orb::Galaxy];
 const GENERAL: usize = 0;
 pub(super) const LOOK: usize = 1;
 const TABS: usize = 2;
@@ -523,7 +520,7 @@ impl App {
         let s = move |v: i32| v * dpi / 96;
         let g = self.glow(Hit::Meter);
         if g > 0.0 {
-            c.round(&m, s(16), ((g * 255.0) as u32) << 24 | k.hover);
+            c.round(&m, s(10), ((g * 255.0) as u32) << 24 | k.hover);
         }
         let d = rect(m.left + s(7), m.top + s(6), s(20), s(20));
         c.text("\u{ECAD}", &d, &self.fonts.icon, self.comet(), CENTER);
@@ -535,7 +532,7 @@ impl App {
     fn paint_carbon(&mut self, c: &Canvas, m: RECT) {
         let (k, g) = (self.col(), self.glow(Hit::Carbon));
         if g > 0.0 {
-            c.round(&m, self.s(16), ((g * 255.0) as u32) << 24 | k.hover);
+            c.round(&m, self.s(10), ((g * 255.0) as u32) << 24 | k.hover);
         }
         let green = if self.dark { 0x3cc98a } else { lerp(0x3cc98a, 0, 0.45) };
         c.text(look::LEAF, &rect(m.left + self.s(7), m.top + self.s(6), self.s(20), self.s(20)), &self.fonts.icon, green, CENTER);
@@ -549,7 +546,7 @@ impl App {
             let g = self.glow(h);
             if g > 0.0 {
                 let press = if self.pressed == Some(h) { self.s(2) } else { 0 };
-                c.round(&inset(&r, press), self.s(11), ((g * 255.0) as u32) << 24 | k.hover);
+                c.round(&inset(&r, press), self.s(8), ((g * 255.0) as u32) << 24 | k.hover);
             }
             self.hits.push((r, h));
         }
@@ -564,7 +561,7 @@ impl App {
         let g = self.glow(hit);
         if g > 0.0 {
             let press = if self.pressed == Some(hit) { self.s(2) } else { 0 };
-            c.round(&inset(&r, press), self.s(11), ((g * 255.0) as u32) << 24 | k.hover);
+            c.round(&inset(&r, press), self.s(8), ((g * 255.0) as u32) << 24 | k.hover);
         }
         self.hits.push((r, hit));
         let cy = (r.top + r.bottom) / 2;
@@ -586,14 +583,10 @@ impl App {
         let k = self.col();
         let g = self.glow(h);
         let a = op(self.ac());
-        let rad = self.s(10);
+        let rad = self.s(8);
         let r = if self.pressed == Some(h) { inset(&r, self.s(1)) } else { r };
         if main {
-            if g > 0.0 {
-                let e = self.s(3);
-                c.round(&inset(&r, -e), rad + e, ((g * 70.0) as u32) << 24 | a & 0xffffff);
-            }
-            c.round(&r, rad, a);
+            c.round(&r, rad, op(lerp(a & 0xff_ffff, self.col().text, g * 0.15)));
         } else {
             c.round(&r, rad, op(lerp(k.hover, self.ac(), g * 0.35)));
             c.round(&inset(&r, 1), rad, op(lerp(lerp(k.field, k.hover, 0.5), k.hover, g)));
@@ -635,7 +628,7 @@ impl App {
         let ws: Vec<i32> = labels.iter().map(|l| c.text_width(tr(l), &self.fonts.semi) + s(22)).collect();
         let total: i32 = ws.iter().sum::<i32>() + s(6);
         let r = rect(right - total, cy - s(KNOB / 2), total, s(KNOB));
-        c.round(&r, s(10), op(if self.flat.get() { lerp(k.page, k.field, 0.6) } else { k.page }));
+        c.round(&r, s(8), op(if self.flat.get() { lerp(k.page, k.field, 0.6) } else { k.page }));
         let mut x = r.left + s(3);
         for (i, l) in labels.iter().enumerate() {
             let h = Hit::Set(key, (from + i) as u8);
@@ -656,8 +649,8 @@ impl App {
 
     pub(super) fn card(&self, c: &Canvas, r: &RECT, g: f32) {
         let k = self.col();
-        c.round(r, self.s(16), op(lerp(k.hover, self.ac(), g * 0.4)));
-        c.round(&inset(r, 1), self.s(15), op(lerp(k.field, k.hover, g * 0.35)));
+        c.round(r, self.s(10), op(lerp(k.hover, self.ac(), g * 0.4)));
+        c.round(&inset(r, 1), self.s(10), op(lerp(k.field, k.hover, g * 0.35)));
     }
 
     /// An icon in a rounded box with a translucent accent color.
@@ -706,7 +699,7 @@ impl App {
             c.fill(&RECT { left: r.left + s(18), right: r.right - s(18), bottom: r.top + 1, ..*r }, k.hover);
         }
         if g > 0.0 {
-            c.round(&RECT { left: r.left + s(6), top: r.top + s(2), right: r.right - s(6), bottom: r.bottom - s(1) }, s(10), ((g * 200.0) as u32) << 24 | k.field);
+            c.round(&RECT { left: r.left + s(6), top: r.top + s(2), right: r.right - s(6), bottom: r.bottom - s(1) }, s(8), ((g * 200.0) as u32) << 24 | k.field);
         }
     }
 
@@ -911,11 +904,11 @@ impl App {
         let ga = op(self.ac());
         let typing = unsafe { GetFocus() } == self.seek_box;
         if typing {
-            c.round(&inset(&b, -self.s(2)), self.s(14), ga);
+            c.round(&inset(&b, -self.s(2)), self.s(10), ga);
         } else {
-            c.round(&inset(&b, -1), self.s(13), op(lerp(k.hover, self.ac(), self.glow(Hit::Seek) * 0.6)));
+            c.round(&inset(&b, -1), self.s(10), op(lerp(k.hover, self.ac(), self.glow(Hit::Seek) * 0.6)));
         }
-        c.round(&b, self.s(12), op(k.field));
+        c.round(&b, self.s(10), op(k.field));
         c.text("\u{E721}", &rect(b.left + self.s(10), b.top, self.s(24), b.bottom - b.top), &self.fonts.icon, k.dim, CENTER);
         if !typing && self.seek.is_empty() {
             c.text(tr(hint), &rect(b.left + self.s(40), b.top, b.right - b.left - self.s(80), b.bottom - b.top), &self.fonts.bold, k.dim, LEFT);
@@ -940,8 +933,8 @@ impl App {
         // card announcing a new version
         if let Some(v) = self.news.as_ref().map(|n| n.version.clone()) {
             let r = rect(s(10), h - s(NOTICE) + s(4), w - s(20), s(NOTICE - 12));
-            c.round(&r, s(16), ga);
-            c.round(&inset(&r, s(1)), s(15), op(lerp(k.field, ga & 0xffffff, 0.10)));
+            c.round(&r, s(10), ga);
+            c.round(&inset(&r, s(1)), s(10), op(lerp(k.field, ga & 0xffffff, 0.10)));
             c.logo(r.left + s(16), r.top + s(11), s(32));
             let close = rect(r.right - s(42), r.top + s(11), s(32), s(32));
             self.button(&c, close, "\u{E8BB}", Hit::NoNews, true, Some(k.dim));
@@ -1040,10 +1033,10 @@ impl App {
         let home = page == Page::Home;
         if home {
         } else if focused {
-            c.round(&inset(&o, -s(2)), s(10), ga);
+            c.round(&inset(&o, -s(2)), s(8), ga);
         } else {
             let g = self.glow(Hit::Omni);
-            c.round(&inset(&o, -1), s(9), op(lerp(k.hover, ac, g * 0.6)));
+            c.round(&inset(&o, -1), s(8), op(lerp(k.hover, ac, g * 0.6)));
         }
         if !home {
             c.round(&o, s(8), op(k.field));
@@ -1095,9 +1088,9 @@ impl App {
                 let hit = Hit::Ext(0, super::ext::INSTALL);
                 let main = label != "Terpasang";
                 if main {
-                    c.round(&inset(&r, -(s(2) as f32 * self.glow(hit)) as i32), s(14), ga);
+                    c.round(&inset(&r, -(s(2) as f32 * self.glow(hit)) as i32), s(10), ga);
                 } else {
-                    c.round(&r, s(13), op(k.hover));
+                    c.round(&r, s(10), op(k.hover));
                 }
                 c.text(tr(label), &r, &self.fonts.semi, if main { self.on_grad() } else { k.text }, CENTER);
                 self.hits.push((r, hit));
@@ -1161,7 +1154,7 @@ impl App {
                 let r = rect(x, self.base_h(), bw, s(27));
                 let g = self.glow(hit);
                 if g > 0.0 {
-                    c.round(&r, s(9), ((g * 255.0) as u32) << 24 | k.hover);
+                    c.round(&r, s(8), ((g * 255.0) as u32) << 24 | k.hover);
                 }
                 self.mark_badge(&c, e, x + s(8), r.top + s(5), s(16));
                 if !(self.set.mark_icons && matches!(e, Entry::Mark(_))) {
@@ -1270,7 +1263,7 @@ impl App {
             if on || v > 0.0 {
                 let g = self.glow(Hit::TabClose(id));
                 if g > 0.0 {
-                    c.round(&cr, s(11), ((g * 255.0) as u32) << 24 | 0xe0263c);
+                    c.round(&cr, s(8), ((g * 255.0) as u32) << 24 | 0xe0263c);
                 }
                 c.text("\u{E8BB}", &cr, &self.fonts.tiny, lerp(k.dim, 0xffffff, g), CENTER);
             }
@@ -1818,7 +1811,7 @@ impl App {
         self.flat.set(false);
         self.last_row.set((i32::MIN, 0));
 
-        self.hero(&c, buf, hero, &title, &sub, 0, if finding { Orb::Hole } else { ORBS[sec] }, none);
+        self.hero(&c, hero, &title, &sub, 0, none);
         self.scroll_max = (f.y + self.scroll + s(20) - area.bottom).max(0);
 
         // the menu and the search box, drawn last so that they are always on top
@@ -1847,9 +1840,9 @@ impl App {
             let v = self.glow(hit);
             let on = i == sec && !finding;
             if on {
-                c.round(&r, s(9), 0x59 << 24 | ga & 0xffffff);
+                c.round(&r, s(8), 0x59 << 24 | ga & 0xffffff);
             } else if v > 0.0 {
-                c.round(&r, s(10), ((v * 255.0) as u32) << 24 | k.field);
+                c.round(&r, s(8), ((v * 255.0) as u32) << 24 | k.field);
             }
             let fg = if on { k.text } else { lerp(k.dim, k.text, v.max(0.5)) };
             c.text(g, &rect(r.left + s(9), r.top, s(22), r.bottom - r.top), &self.fonts.icon, if on { ac } else { lerp(k.dim, k.text, v) }, CENTER);
@@ -1861,43 +1854,19 @@ impl App {
         self.paint_seek_box(&c, self.find_rect(), "Cari pengaturan");
     }
 
-    /// A piece of the night sky with round corners, with a celestial body of this `size` at `mid`, counted from the corner
-    /// of `r`. It is painted once and kept.
-    fn sky(&self, c: &Canvas, buf: &Surface, r: &RECT, orb: Orb, mid: (i32, i32), size: i32) {
-        let (w, h, page) = (r.right - r.left, r.bottom - r.top, self.col().page);
-        let ground = h > self.s(200);
-        // The body of a strip stays at its far end, so a narrow window shows less of the same picture.
-        let full = if ground { w } else { w.max(self.s(860)) };
-        let x = mid.0 + full - w;
-        let want = orbs::Sky { orb, w: full, h, mid: (side_x(x, 0, full), mid.1), size, scale: self.dpi as f32 / 96.0, tint: look::accent(true), ground };
-        let mut kept = self.sky.borrow_mut();
-        if kept.as_ref().is_none_or(|k| k.0 != want) {
-            *kept = Some((want, Surface::from_pixels(buf.dc, &orbs::render(want), full, h)));
+    /// The title of a page, `HERO` high. `taken` = width used by buttons at its far end. When there is nothing to list,
+    /// `none` says so above a landscape, down to a height of `SKY_H`.
+    pub(super) fn hero(&self, c: &Canvas, r: RECT, title: &str, sub: &str, taken: i32, none: &str) {
+        let (k, s) = (self.col(), |v: i32| self.s(v));
+        let w = r.right - r.left - s(12) - taken;
+        c.text(title, &rect(r.left, r.top + s(4), w, s(34)), &self.fonts.head, k.text, LEFT);
+        c.text(sub, &rect(r.left, r.top + s(38), w, s(20)), &self.fonts.ui, k.dim, LEFT);
+        if !none.is_empty() {
+            let land = RECT { top: r.bottom + s(8), bottom: r.top + s(SKY_H), ..r };
+            self.paint_land(c, &land, self.dark);
+            c.corners(&land, s(10), op(k.page));
+            c.text(none, &rect(land.left + s(24), land.top + s(28), land.right - land.left - s(48), s(28)), &self.fonts.bold, k.text, LEFT);
         }
-        if let Some((_, sf)) = &*kept {
-            sf.place(buf, r.right - full, r.top);
-        }
-        c.fill(&RECT { left: r.right - full, right: r.left, ..*r }, page);
-        c.corners(r, self.s(16), op(page));
-    }
-
-    /// The title of a page on a strip of sky, `HERO` high. `taken` = width used by buttons at its far end. When there is
-    /// nothing to list, `none` says so, and the sky opens up to a height of `SKY_H`.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn hero(&self, c: &Canvas, buf: &Surface, r: RECT, title: &str, sub: &str, taken: i32, orb: Orb, none: &str) {
-        let s = |v: i32| self.s(v);
-        let mut w = r.right - r.left - s(20) - taken;
-        if none.is_empty() {
-            let roomy = w >= s(440);
-            self.sky(c, buf, &r, orb, (w - s(88), s(HERO / 2)), if roomy { s(23) } else { 0 });
-            w -= if roomy { s(180) } else { 0 };
-        } else {
-            let wide = r.right - r.left;
-            self.sky(c, buf, &RECT { bottom: r.top + s(SKY_H), ..r }, orb, (wide / 2, s(172)), s(50));
-            c.text(none, &rect(r.left + s(24), r.top + s(262), wide - s(48), s(28)), &self.fonts.bold, 0xffffff, CENTER);
-        }
-        c.text(title, &rect(r.left + s(20), r.top + s(4), w - s(20), s(34)), &self.fonts.head, 0xffffff, LEFT);
-        c.text(sub, &rect(r.left + s(20), r.top + s(39), w - s(20), s(20)), &self.fonts.ui, look::SOFT, LEFT);
     }
 
     /// One key of a shortcut, drawn as a key cap.
@@ -1948,19 +1917,19 @@ impl App {
         } else {
             self.thumbs[i].place(buf, r.left, r.top);
         }
-        c.corners(&r, s(14), op(bg));
+        c.corners(&r, s(8), op(bg));
         if plain || last && !own {
             // These two have the color of the page, so an outline shows where they are.
-            c.ring(&r, s(14), 1, op(k.hover));
+            c.ring(&r, s(8), 1, op(k.hover));
         }
         if on {
-            c.ring(&inset(&r, -s(3)), s(17), s(3), ga);
+            c.ring(&inset(&r, -s(4)), s(12), s(2), ga);
             let b = rect(r.right - s(32), r.top + s(8), s(24), s(24));
             c.round(&b, s(12), ga);
             c.text("\u{E73E}", &b, &self.fonts.tiny, self.on_grad(), CENTER);
         } else if g > 0.0 {
             let a = ((g * 255.0) as u32) << 24;
-            c.ring(&inset(&r, -s(2)), s(16), s(2), a | ga & 0xffffff);
+            c.ring(&inset(&r, -s(2)), s(10), s(2), a | ga & 0xffffff);
         }
         let name = if last { "Gambar sendiri" } else if plain { "Polos" } else { scene::NAMES[i] };
         c.text(tr(name), &rect(r.left + s(4), r.bottom + s(4), r.right - r.left - s(8), s(18)), &self.fonts.semi, if on { k.text } else { lerp(k.dim, k.text, g) }, LEFT);
@@ -2025,8 +1994,8 @@ impl App {
             let on = self.set.dns == i;
             let g = self.glow(hit);
             if on {
-                c.round(&inset(&r, -s(2)), s(16), ga);
-                c.round(&r, s(14), op(lerp(k.field, k.hover, g * 0.35)));
+                c.round(&inset(&r, -s(2)), s(10), ga);
+                c.round(&r, s(10), op(lerp(k.field, k.hover, g * 0.35)));
             } else {
                 self.card(c, &r, g);
             }
@@ -2056,27 +2025,24 @@ impl App {
         let s = move |v: i32| v * dpi / 96;
         let a = self.content;
         c.fill(&a, self.col().page);
-        let w = s(720).min(a.right - s(40));
-        let x = (a.right - w) / 2;
-        let y = ((a.top + a.bottom - s(440)) / 2).max(a.top + s(16));
-        let orb = match title {
-            "Alamat ini tidak ditemukan" => Orb::Hole,
-            "Situs ini terlalu lama menjawab" => Orb::Trails,
-            "Koneksi ke situs ini tidak aman" | "Situs ini tidak mendukung koneksi aman" => Orb::Eclipse,
-            _ => Orb::Pulsar,
-        };
-        self.sky(c, buf, &rect(x, y, w, s(440)), orb, (w / 2, s(132)), s(64));
-        c.text(tr(title), &rect(x + s(16), y + s(234), w - s(32), s(40)), &self.fonts.head, 0xffffff, CENTER);
-        let host = host_of(&self.tabs[self.active].url).to_string();
-        c.text(&host, &rect(x + s(16), y + s(275), w - s(32), s(24)), &self.fonts.semi, 0xffffff, CENTER);
-        c.text(tr(sub), &rect(x + s(16), y + s(300), w - s(32), s(24)), &self.fonts.ui, look::SOFT, CENTER);
+        self.paint_land(c, &a, self.dark);
+        let k = self.col();
+        let w = s(560).min(a.right - s(40));
+        let (x, y) = ((a.right - w) / 2, a.top + ((a.bottom - a.top) / 7).max(s(16)));
+        let card = rect(x, y, w, s(232));
+        c.round(&inset(&card, -s(1).max(1)), s(13), op(k.hover));
+        c.round(&card, s(12), op(k.field));
+        let line = |top: i32, h: i32| rect(x + s(28), y + s(top), w - s(56), s(h));
+        c.text(tr(title), &line(26, 38), &self.fonts.head, k.text, LEFT);
+        c.text(host_of(&self.tabs[self.active].url), &line(70, 24), &self.fonts.bold, k.text, LEFT);
+        c.para(tr(sub), &line(98, 44), &self.fonts.ui, k.dim);
         let bw = c.text_width(tr("Coba lagi"), &self.fonts.semi) + s(70);
         // Another DNS does not give a site encryption.
         let (icon, other, hit) = if self.tabs[self.active].plain { ("\u{E7BA}", "Buka tanpa enkripsi", Hit::Bare) } else { ("\u{E774}", "Pilih DNS", Hit::PickDns) };
         let dw = c.text_width(tr(other), &self.fonts.semi) + s(70);
-        let l = a.right / 2 - (bw + dw + s(10)) / 2;
-        self.pill(c, rect(l, y + s(354), bw, s(42)), "\u{E72C}", "Coba lagi", Hit::Reload, true);
-        self.pill(c, rect(l + bw + s(10), y + s(354), dw, s(42)), icon, other, hit, false);
+        let l = x + s(28);
+        self.pill(c, rect(l, y + s(164), bw, s(42)), "\u{E72C}", "Coba lagi", Hit::Reload, true);
+        self.pill(c, rect(l + bw + s(10), y + s(164), dw, s(42)), icon, other, hit, false);
     }
 
     pub(super) fn mode_row(&mut self, c: &Canvas, r: RECT) {
@@ -2301,12 +2267,12 @@ impl App {
         self.scroll_max = (pin + s(14 + BELOW + 20) + n as i32 * rh - (area.bottom - area.top)).max(0);
         let y0 = area.top + pin + s(14) - self.scroll;
         let hero = rect(x, y0, w, s(HERO));
-        let (orb, sub) = match page {
-            Page::Bookmarks if finding => (Orb::Beacon, trf("{} bookmark cocok", &[&n])),
-            Page::History => (Orb::Trails, trf("{} kunjungan tersimpan di komputer ini", &[&n])),
-            Page::Bookmarks if self.open_dir().is_empty() => (Orb::Beacon, trf("{} situs tersimpan", &[&self.marks.len()])),
-            Page::Bookmarks => (Orb::Beacon, trf("{} situs tersimpan", &[&(n - 1)])),
-            _ => (Orb::Phases, trf("Total {} MB  ·  diperbarui otomatis", &[&self.mem_total()])),
+        let sub = match page {
+            Page::Bookmarks if finding => trf("{} bookmark cocok", &[&n]),
+            Page::History => trf("{} kunjungan tersimpan di komputer ini", &[&n]),
+            Page::Bookmarks if self.open_dir().is_empty() => trf("{} situs tersimpan", &[&self.marks.len()]),
+            Page::Bookmarks => trf("{} situs tersimpan", &[&(n - 1)]),
+            _ => trf("Total {} MB  ·  diperbarui otomatis", &[&self.mem_total()]),
         };
         let head = match page {
             Page::Bookmarks if !finding && !self.open_dir().is_empty() => self.open_dir().to_string(),
@@ -2324,11 +2290,11 @@ impl App {
             _ if finding => tr("Tidak ada bookmark dengan judul atau alamat itu"),
             _ => tr("Belum ada bookmark. Klik bintang di kotak alamat untuk menambah."),
         };
-        self.hero(&c, buf, hero, &head, &sub, bw, orb, none);
+        self.hero(&c, hero, &head, &sub, bw, none);
         if page == Page::History && n > 0 {
-            self.pill(&c, rect(hero.right - s(16) - bw, y0 + s((HERO - KNOB) / 2), bw, s(KNOB)), "\u{E74D}", "Hapus semua", Hit::ClearHistory, false);
+            self.pill(&c, rect(hero.right - bw, y0 + s((HERO - KNOB) / 2), bw, s(KNOB)), "\u{E74D}", "Hapus semua", Hit::ClearHistory, false);
         } else if page == Page::Bookmarks {
-            self.pill(&c, rect(hero.right - s(16) - bw, y0 + s((HERO - KNOB) / 2), bw, s(KNOB)), "\u{E710}", "Tambah", Hit::AddMark, false);
+            self.pill(&c, rect(hero.right - bw, y0 + s((HERO - KNOB) / 2), bw, s(KNOB)), "\u{E710}", "Tambah", Hit::AddMark, false);
         }
         let y1 = y0 + s(BELOW);
         if page == Page::Memory {
@@ -3660,10 +3626,10 @@ impl App {
                     let on = p.sel == i as i32;
                     match it.look {
                         Look::Banner => {
-                            c.round(&r, s(14), ga);
+                            c.round(&r, s(10), ga);
                             c.round(&rect(r.right - s(64), r.top, s(66), s(66)), s(33), 0x1cffffff);
-                            c.round(&rect(r.right - s(38), r.top + s(20), s(38), s(38)), s(19), 0x22ffffff);
-                            c.round(&rect(r.left + s(12), r.top + s(11), s(44), s(44)), s(14), look::PLATE);
+                            c.round(&rect(r.right - s(38), r.top + s(20), s(38), s(38)), s(8), 0x22ffffff);
+                            c.round(&rect(r.left + s(12), r.top + s(11), s(44), s(44)), s(10), look::PLATE);
                             c.logo(r.left + s(19), r.top + s(18), s(30));
                             c.text(look::NAME, &rect(r.left + s(68), r.top + s(10), s(200), s(26)), &self.fonts.title, self.on_grad(), LEFT);
                             c.text(&it.text, &RECT { left: r.left + s(68), top: r.top + s(35), right: r.right - s(8), bottom: r.top + s(55) }, &self.fonts.small, self.on_grad(), LEFT);
@@ -3671,7 +3637,7 @@ impl App {
                         }
                         Look::Slim | Look::Half => {
                             if on {
-                                c.round(&r, s(9), op(k.hover));
+                                c.round(&r, s(8), op(k.hover));
                             }
                             c.text(it.glyph, &rect(r.left + s(8), r.top, s(24), s(ROW)), &self.fonts.icon, if on { self.ac() } else { k.dim }, CENTER);
                             let key = &*keys::shown(if it.look == Look::Slim { it.key.as_str() } else { "" });
@@ -3683,14 +3649,14 @@ impl App {
                         Look::Zoom => {
                             if v[i - 1].look != Look::Zoom {
                                 let end = (i..v.len()).take_while(|j| v[*j].look == Look::Zoom).last().unwrap_or(i);
-                                c.round(&RECT { right: rs[end].right, ..r }, s(9), op(lerp(k.field, k.hover, 0.45)));
+                                c.round(&RECT { right: rs[end].right, ..r }, s(8), op(lerp(k.field, k.hover, 0.45)));
                                 c.fill(&rect(rs[end].left, r.top, 1, r.bottom - r.top), k.hover);
                                 c.text("\u{E8A3}", &rect(s(14), r.top, s(24), s(30)), &self.fonts.icon, k.dim, CENTER);
                                 c.text(tr("Zoom"), &rect(s(47), r.top, r.left - s(53), s(30)), &self.fonts.ui, k.text, LEFT);
                             }
                             let live = it.ev.is_some();
                             if on {
-                                c.round(&r, s(9), op(k.hover));
+                                c.round(&r, s(8), op(k.hover));
                             }
                             let fg = if !live { lerp(k.bar, k.dim, 0.5) } else if on { self.ac() } else { k.text };
                             if it.text.is_empty() {
@@ -3702,7 +3668,7 @@ impl App {
                         }
                         Look::Foot => {
                             if on {
-                                c.round(&r, s(9), op(k.hover));
+                                c.round(&r, s(8), op(k.hover));
                             }
                             if v[i - 1].look == Look::Foot {
                                 c.text(it.glyph, &r, &self.fonts.icon, if on { self.ac() } else { k.text }, CENTER);
@@ -3722,7 +3688,7 @@ impl App {
                         }
                         Look::Site => {
                             let color = if it.on { self.ac() } else { 0xffb03a };
-                            c.round(&rect(r.left + s(8), r.top + s(9), s(38), s(38)), s(12), 0x30 << 24 | color & 0xffffff);
+                            c.round(&rect(r.left + s(8), r.top + s(9), s(38), s(38)), s(10), 0x30 << 24 | color & 0xffffff);
                             c.text(it.glyph, &rect(r.left + s(8), r.top + s(9), s(38), s(38)), &self.fonts.icon, color, CENTER);
                             c.text(&it.text, &RECT { left: r.left + s(58), top: r.top + s(6), right: r.right - s(8), bottom: r.top + s(30) }, &self.fonts.title, k.text, LEFT);
                             c.text(&it.key, &RECT { left: r.left + s(58), top: r.top + s(29), right: r.right - s(8), bottom: r.top + s(49) }, &self.fonts.small, k.dim, LEFT);
@@ -3789,7 +3755,6 @@ impl App {
                     FOLDER_NAME => (tr("Ganti nama folder"), tr("Nama folder"), tr("Simpan")),
                     _ => (tr("Ganti nama grup"), tr("Nama grup"), tr("Simpan")),
                 };
-                c.round(&rect(-s(4), -s(6), p.w + s(8), s(10)), s(2), ga);
                 c.text(head, &rect(s(20), s(9), p.w - s(40), s(24)), &self.fonts.title, k.text, LEFT);
                 c.text(label, &rect(s(22), s(33), p.w - s(40), s(16)), &self.fonts.small, k.dim, LEFT);
                 self.paint_box(&c, p.w, s(50));
@@ -3797,18 +3762,16 @@ impl App {
                 for i in 0..2 {
                     let on = p.sel == i as i32;
                     if on {
-                        c.round(&inset(&b[i], -s(3)), s(22), 0x60 << 24 | ga & 0xffffff);
                     }
                     if i == 1 {
-                        c.round(&b[i], s(19), ga);
+                        c.round(&b[i], s(8), ga);
                     } else {
-                        c.round(&b[i], s(19), op(k.hover));
+                        c.round(&b[i], s(8), op(k.hover));
                     }
                     c.text(if i == 1 { ok } else { tr("Batal") }, &b[i], &self.fonts.semi, if i == 1 { self.on_grad() } else { k.text }, CENTER);
                 }
             }
             Kind::AddMark { .. } => {
-                c.round(&rect(-s(4), -s(6), p.w + s(8), s(10)), s(2), ga);
                 c.text(tr("Tambah bookmark"), &rect(s(20), s(9), p.w - s(40), s(24)), &self.fonts.title, k.text, LEFT);
                 c.text(tr("Nama"), &rect(s(22), s(33), p.w - s(40), s(16)), &self.fonts.small, k.dim, LEFT);
                 c.text(tr("Alamat"), &rect(s(22), s(103), p.w - s(40), s(16)), &self.fonts.small, k.dim, LEFT);
@@ -3818,18 +3781,16 @@ impl App {
                 for i in 0..2 {
                     let on = p.sel == i as i32;
                     if on {
-                        c.round(&inset(&b[i], -s(3)), s(22), 0x60 << 24 | ga & 0xffffff);
                     }
                     if i == 1 {
-                        c.round(&b[i], s(19), ga);
+                        c.round(&b[i], s(8), ga);
                     } else {
-                        c.round(&b[i], s(19), op(k.hover));
+                        c.round(&b[i], s(8), op(k.hover));
                     }
                     c.text(tr(if i == 1 { "Simpan" } else { "Batal" }), &b[i], &self.fonts.semi, if i == 1 { self.on_grad() } else { k.text }, CENTER);
                 }
             }
             Kind::Keys { act, chord, note } => {
-                c.round(&rect(-s(4), -s(6), p.w + s(8), s(10)), s(2), ga);
                 c.text(tr(keys::ACTS[*act].label), &rect(s(20), s(14), p.w - s(40), s(26)), &self.fonts.title, k.text, LEFT);
                 let line = rect(s(22), s(42), p.w - s(44), s(20));
                 if note.is_empty() {
@@ -3849,18 +3810,16 @@ impl App {
                 let n = if *chord == keys::ACTS[*act].main { 2 } else { 3 };
                 for (i, r) in b.iter().enumerate().take(n) {
                     if p.sel == i as i32 {
-                        c.round(&inset(r, -s(3)), s(22), 0x60 << 24 | ga & 0xffffff);
                     }
                     if i == 1 {
-                        c.round(r, s(19), ga);
+                        c.round(r, s(8), ga);
                     } else {
-                        c.round(r, s(19), op(k.hover));
+                        c.round(r, s(8), op(k.hover));
                     }
                     c.text(tr(["Batal", "Simpan", "Kembalikan bawaan"][i]), r, &self.fonts.semi, if i == 1 { self.on_grad() } else { k.text }, CENTER);
                 }
             }
             Kind::Card(card) => {
-                c.round(&rect(-s(4), -s(6), p.w + s(8), s(10)), s(2), ga);
                 self.badge(&c, &card.source, &card.name, s(22), s(20), s(42), None);
                 c.text(&card.name, &rect(s(78), s(16), p.w - s(100), s(28)), &self.fonts.title, k.text, LEFT);
                 c.text(&card.by, &rect(s(78), s(42), p.w - s(100), s(20)), &self.fonts.small, k.dim, LEFT);
@@ -3876,12 +3835,11 @@ impl App {
                 }
                 for i in 0..2 {
                     if p.sel == i as i32 {
-                        c.round(&inset(&b[i], -s(3)), s(22), 0x60 << 24 | ga & 0xffffff);
                     }
                     if i == 1 && !card.done {
-                        c.round(&b[i], s(19), ga);
+                        c.round(&b[i], s(8), ga);
                     } else {
-                        c.round(&b[i], s(19), op(k.hover));
+                        c.round(&b[i], s(8), op(k.hover));
                     }
                     let (text, ink) = match i {
                         0 => ("Batal", k.text),
@@ -3892,7 +3850,6 @@ impl App {
                 }
             }
             Kind::Ask(text, ok, ev, cancel) => {
-                c.round(&rect(-s(4), -s(6), p.w + s(8), s(10)), s(2), ga);
                 self.chip(&c, s(22), s(24) + s(22), s(44), if ev.is_some() { "\u{E7BA}" } else { "\u{E946}" });
                 c.para(text, &RECT { left: s(84), top: s(30), right: p.w - s(24), bottom: p.h - s(66) }, &self.fonts.bold, k.text);
                 let b = self.ask_buttons(p);
@@ -3902,12 +3859,11 @@ impl App {
                     }
                     let on = p.sel == i as i32;
                     if on {
-                        c.round(&inset(&b[i], -s(3)), s(22), 0x60 << 24 | ga & 0xffffff);
                     }
                     if i == 1 {
-                        c.round(&b[i], s(19), ga);
+                        c.round(&b[i], s(8), ga);
                     } else {
-                        c.round(&b[i], s(19), op(k.hover));
+                        c.round(&b[i], s(8), op(k.hover));
                     }
                     c.text(tr(if i == 1 { ok } else { "Batal" }), &b[i], &self.fonts.semi, if i == 1 { self.on_grad() } else { k.text }, CENTER);
                 }
