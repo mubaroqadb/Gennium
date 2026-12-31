@@ -319,6 +319,21 @@ impl View {
     }
 }
 
+/// A rectangle of a view, from pixels to points.
+pub(crate) fn points(r: &RECT) -> NSRect {
+    let k = scale();
+    NSRect::new(NSPoint::new(r.left as f64 / k, r.top as f64 / k), NSSize::new((r.right - r.left) as f64 / k, (r.bottom - r.top) as f64 / k))
+}
+
+/// What a context lets through, in its own units: pixels while a view paints.
+pub(crate) fn clip(dc: HDC) -> RECT {
+    // SAFETY: a context of this program that is being painted on, or none.
+    let Some(c) = (unsafe { (dc.0 as *const CGContext).as_ref() }) else { return RECT { left: 0, top: 0, right: i32::MAX, bottom: i32::MAX } };
+    let b = CGContext::clip_bounding_box(Some(c));
+    let (x, y) = (b.origin.x, b.origin.y);
+    RECT { left: x.floor() as i32, top: y.floor() as i32, right: (x + b.size.width).ceil() as i32, bottom: (y + b.size.height).ceil() as i32 }
+}
+
 pub fn dpi() -> u32 {
     (96.0 * scale()).round() as u32
 }
@@ -705,7 +720,11 @@ pub fn edit_side(h: HWND, right: bool) {
 
 /// The window or box of ours that has the keyboard; null for a web page or another program.
 pub(crate) fn focus() -> HWND {
-    let Some(key) = NSApplication::sharedApplication(mtm()).keyWindow() else { return HWND::default() };
+    let key = NSApplication::sharedApplication(mtm()).keyWindow();
+    // A script operates the window without taking the keyboard from whoever sits at the Mac.
+    #[cfg(feature = "uji")]
+    let key = key.or_else(|| place(hwnd(MAIN)).map(|p| p.1));
+    let Some(key) = key else { return HWND::default() };
     let Some(first) = key.firstResponder() else { return HWND::default() };
     let first: &AnyObject = &first;
     let id = WINS.with_borrow(|w| {

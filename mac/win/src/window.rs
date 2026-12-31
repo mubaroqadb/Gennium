@@ -216,11 +216,20 @@ pub unsafe fn KillTimer(h: Option<HWND>, id: usize) -> Result<()> {
     Ok(())
 }
 
-pub unsafe fn InvalidateRect(h: Option<HWND>, _r: Option<*const RECT>, _erase: bool) -> BOOL {
+pub unsafe fn InvalidateRect(h: Option<HWND>, r: Option<*const RECT>, _erase: bool) -> BOOL {
     if let Some(w) = win(h.unwrap_or_default()).filter(|w| w.field.is_none()) {
-        w.view.setNeedsDisplay(true);
+        match r {
+            Some(r) => w.view.setNeedsDisplayInRect(host::points(&*r)),
+            None => w.view.setNeedsDisplay(true),
+        }
     }
     BOOL(1)
+}
+
+/// The part that has to be painted now, in pixels.
+pub unsafe fn GetClipBox(dc: HDC, r: &mut RECT) -> i32 {
+    *r = host::clip(dc);
+    2
 }
 
 /// Text is measured without a surface, so there is nothing to hand out.

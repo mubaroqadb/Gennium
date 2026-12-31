@@ -109,11 +109,11 @@ const RELOAD: usize = 1;
 const HOME: usize = 2;
 const TRANSLATE: usize = 3;
 const STAR: usize = 4;
-const METER: usize = 5;
+pub(super) const METER: usize = 5;
 pub(super) const EXTS: usize = 6;
 pub(super) const HISTORY: usize = 7;
 pub(super) const MARKS: usize = 8;
-const LOADS: usize = 9;
+pub(super) const LOADS: usize = 9;
 /// Shown unless its bit is set, so that it also appears for people who chose their buttons earlier.
 const MEDIA: usize = 11;
 /// The same.
@@ -303,7 +303,8 @@ impl App {
     fn lead(&self) -> i32 {
         #[cfg(target_os = "macos")]
         if !lang::rtl() {
-            return crate::lights_w(self.screen_dpi);
+            // The rail has them when it is wide enough.
+            return (crate::lights_w(self.screen_dpi) - if self.set.side_tabs { self.content.left } else { 0 }).max(0);
         }
         0
     }
@@ -357,7 +358,10 @@ impl App {
         self.intro_moving()
             || self.hover.is_some_and(|h| self.glow(h) < 1.0)
             || self.anim.keys().any(|h| Some(*h) != self.hover)
-            || self.toggles().iter().zip(self.tog).any(|(t, v)| v != *t as u8 as f32)
+            || self.toggling()
+    }
+    pub(super) fn toggling(&self) -> bool {
+        self.toggles().iter().zip(self.tog).any(|(t, v)| v != *t as u8 as f32)
     }
 
     /// One animation step. The timer only runs while something moves.
@@ -402,7 +406,7 @@ impl App {
     }
     /// Additional buttons on the right. Narrow windows keep as many as fit beside a usable address box.
     fn extra_tools(&self, w: i32) -> Vec<usize> {
-        let mut v: Vec<usize> = [LINK, HISTORY, MARKS, LOADS].into_iter().filter(|i| self.tool(*i)).collect();
+        let mut v: Vec<usize> = [LINK, HISTORY, MARKS, LOADS].into_iter().filter(|i| self.tool(*i) && (*i == LINK || !self.rail_tells())).collect();
         if w < self.s(760) {
             let free = w - self.omni_x() - self.s(44 + 10 + 200) - self.meters_w(w) - self.dl_pill_w(w) - self.ext_w();
             let n = (free.max(0) / self.s(37)) as usize;
@@ -417,12 +421,12 @@ impl App {
     }
     /// The carbon footprint gives way in a narrow window.
     fn carbon_shown(&self, w: i32) -> bool {
-        self.tool(CARBON) && w >= self.s(820)
+        self.tool(CARBON) && w >= self.s(820) && !self.rail_tells()
     }
     /// Width of the memory meter and the carbon footprint.
     fn meters_w(&self, w: i32) -> i32 {
         let gap = self.s(2);
-        (if self.tool(METER) { self.meters.1.0 + gap } else { 0 }) + if self.carbon_shown(w) { self.meters.1.1 + gap } else { 0 }
+        (if self.tool(METER) && !self.rail_tells() { self.meters.1.0 + gap } else { 0 }) + if self.carbon_shown(w) { self.meters.1.1 + gap } else { 0 }
     }
     /// Both are as wide as what they say now. Digits have one width, so the toolbar only moves when there is one more.
     pub(super) fn fit_meters(&mut self) {
@@ -438,7 +442,7 @@ impl App {
             self.meters = (now, sizes);
         }
     }
-    fn memory_label(&self) -> String {
+    pub(super) fn memory_label(&self) -> String {
         match &self.doused {
             Some((_, Some(mb), _)) if *mb > 0 => format!("−{mb} MB"),
             Some((_, Some(_), _)) => tr("Sudah hemat").into(),
@@ -446,7 +450,7 @@ impl App {
             None => format!("{} MB", self.mem_total()),
         }
     }
-    fn carbon_label(&self) -> String {
+    pub(super) fn carbon_label(&self) -> String {
         format!("{} CO₂", carbon::weight(self.carbon.today().0))
     }
     /// Width of the toolbar's right end: menu, additional buttons, memory meter, and carbon footprint.
@@ -465,10 +469,48 @@ impl App {
         self.s(8 + 30 * n)
     }
 
+    /// The address box in a window `w` wide.
     pub(super) fn omni_rect(&self, w: i32) -> RECT {
+        let side = if self.set.side_tabs { self.content.left } else { 0 };
+        let o = self.omni_at(w - self.side_w(w));
+        RECT { left: o.left + side, right: o.right + side, ..o }
+    }
+    /// The same on a toolbar `w` wide.
+    fn omni_at(&self, w: i32) -> RECT {
         let x = self.omni_x();
         let w = self.bar_w(w);
         rect(x, self.tool_y(), (w - x - self.tail_w(w) - self.s(10) - self.dl_pill_w(w) - self.ext_w()).max(self.s(60)), self.s(34))
+    }
+
+    /// Nobody types: the toolbar paints the address itself, and makes the name of the site stand out in it. Written from
+    /// right to left, the parts of an address would change places, so there it stays a plain text.
+    pub(super) fn resting(&self) -> bool {
+        let t = &self.tabs[self.active];
+        t.page == Page::Web && !self.typed && !lang::rtl() && !host_of(&t.url).is_empty() && unsafe { GetFocus() } != self.edit
+    }
+
+    fn paint_address(&self, c: &Canvas, r: RECT, url: &str) {
+        let k = self.col();
+        let host = host_of(url);
+        let at = host.as_ptr() as usize - url.as_ptr() as usize;
+        let (lead, rest) = (url[..at].trim_start_matches("https://"), &url[at + host.len()..]);
+        let font = &self.fonts.bold;
+        let mut x = r.left;
+        if !lead.is_empty() {
+            let w = c.text_width(lead, font);
+            c.text(lead, &RECT { left: x, ..r }, font, k.dim, LEFT);
+            x += w;
+        }
+        let mut name = host.to_string();
+        // Who owns a site is at the end of its name, so that is what stays when it is too long.
+        while name.chars().count() > 8 && c.text_width(&name, font) > r.right - x {
+            name = format!("…{}", name.chars().skip(3).collect::<String>());
+        }
+        c.text(&name, &RECT { left: x, ..r }, font, k.text, LEFT);
+        x += c.text_width(&name, font);
+        if name.len() == host.len() && r.right > x + self.s(16) && rest != "/" {
+            c.text(rest, &RECT { left: x, ..r }, font, k.dim, LEFT);
+        }
     }
 
     /// Color of the comet that stands for memory use: green while there is room, red near the limit.
@@ -745,13 +787,26 @@ impl App {
         }
         let web = self.tabs[self.active].shown;
         let top = self.chrome_h();
+        let side = self.content.left;
+        // Hovering changes the rail or the toolbar only, and only that part is painted then.
+        let mut clip = RECT::default();
+        unsafe { GetClipBox(dc, &mut clip) };
+        let (from, to) = (side_x(0, side, r.right), side_x(side, r.right - side, r.right));
+        if side > 0 && clip.left >= from && clip.right <= from + side {
+            self.hits.retain(|(r, _)| r.left >= side);
+            return self.paint_side(dc, side, &r);
+        }
+        if side > 0 && clip.left >= to && clip.right <= to + r.right - side && clip.bottom <= top {
+            self.hits.retain(|(r, _)| r.left < side || r.top >= top);
+            let bar = self.paint_bars(dc, side, r.right, top);
+            return bar.copy_to(dc, to, 0);
+        }
         let h = if web { top } else { r.bottom };
         if h == 0 {
             return;
         }
         let buf = Surface::new(dc, r.right, h);
         self.hits.clear();
-        let side = self.content.left;
         if !web {
             self.scroll_max = 0;
             // A page is always drawn from zero on the left, then moved to the right of the side tab bar.
@@ -790,19 +845,43 @@ impl App {
         if top > 0 {
             // Parts of the page scrolled under the toolbar must not catch clicks.
             self.hits.iter_mut().for_each(|(r, _)| r.top = r.top.max(top));
-            self.paint_chrome(&buf, r.right);
-        }
-        if side > 0 {
-            let bar = Surface::new(dc, side, r.bottom - top);
-            self.paint_side(&bar, top);
-            bar.copy_to(if web { dc } else { buf.dc }, side_x(0, side, r.right), top);
+            if side > 0 {
+                self.paint_bars(dc, side, r.right, top).place(&buf, side, 0);
+            } else {
+                self.paint_chrome(&buf, r.right);
+            }
         }
         buf.copy_to(dc, 0, 0);
+        if side > 0 {
+            self.paint_side(dc, side, &r);
+        }
         if self.scroll > self.scroll_max {
             // The page became shorter (a row was deleted, the window grew): paint again at a valid position.
             self.scroll = self.scroll_max;
             post(Ev::Anim);
         }
+    }
+
+    fn paint_side(&mut self, dc: HDC, side: i32, all: &RECT) {
+        let rail = Surface::new(dc, side, all.bottom);
+        self.paint_rail(&rail);
+        rail.copy_to(dc, side_x(0, side, all.right), 0);
+    }
+
+    /// The toolbar beside the rail. It is as wide as the page, and moves with it.
+    fn paint_bars(&mut self, dc: HDC, side: i32, whole: i32, top: i32) -> Surface {
+        let w = whole - self.side_w(whole);
+        let bar = Surface::new(dc, w, top);
+        let from = self.hits.len();
+        self.paint_chrome(&bar, w);
+        self.hits[from..].iter_mut().for_each(|(r, _)| (r.left, r.right) = (r.left + side, r.right + side));
+        bar
+    }
+
+    /// The toolbar and the rail; a private window has its own color.
+    pub(super) fn bar_color(&self) -> u32 {
+        let k = self.col();
+        if self.private { lerp(k.bar, 0x4a2a86, 0.45) } else { k.bar }
     }
 
     /// Scroll bar of Gennium's own pages, only when there is more than fits.
@@ -858,7 +937,7 @@ impl App {
         let h = self.chrome_h();
         let ga = op(self.ac());
         let ac = self.ac();
-        let base = if self.private { lerp(k.bar, 0x4a2a86, 0.45) } else { k.bar };
+        let base = self.bar_color();
         c.fill(&rect(0, 0, w, h), base);
 
         // card announcing a new version
@@ -921,12 +1000,12 @@ impl App {
                 match *sl {
                     Slot::Head(g) => {
                         let hw = self.head_w(&c, g);
-                        self.paint_group_head(&c, g, rect(x, ty, hw - s(4), th), 0);
+                        self.paint_group_head(&c, g, rect(x, ty, hw - s(4), th));
                         x += hw;
                     }
                     Slot::Tab(i) => {
                         let tw = if self.tabs[i].pinned { pin_w } else { self.tab_w };
-                        self.paint_tab(&c, i, rect(x, ty, (tw - s(4)).max(1), th), tw, 0);
+                        self.paint_tab(&c, i, rect(x, ty, (tw - s(4)).max(1), th), tw);
                         x += tw;
                     }
                 }
@@ -958,7 +1037,7 @@ impl App {
             }
         }
 
-        let o = self.omni_rect(full_w);
+        let o = self.omni_at(full_w);
         let focused = unsafe { GetFocus() } == self.edit;
         if focused {
             c.round(&inset(&o, -s(5)), s(22), 0x30 << 24 | ga & 0xffffff);
@@ -981,6 +1060,9 @@ impl App {
             self.button(&c, rect(o.left + s(5), o.top + s(3), s(28), s(28)), g, Hit::Lock, true, Some(fg));
         } else {
             c.text(g, &rect(o.left + s(9), o.top, s(22), s(34)), &self.fonts.icon, fg, CENTER);
+        }
+        if self.resting() {
+            self.paint_address(&c, RECT { left: o.left + s(36), right: o.right - self.omni_icons() - self.offer_w, ..o }, &url);
         }
         let starred = !self.private && self.tool(STAR);
         if page == Page::Web && self.tool(TRANSLATE) {
@@ -1040,7 +1122,7 @@ impl App {
         if pw > 0 {
             self.paint_dl_pill(&c, rect(w - tail - pw, y + s(1), pw - s(8), s(32)));
         }
-        if self.tool(METER) {
+        if self.tool(METER) && !self.rail_tells() {
             self.paint_meter(&c, rect(w - tail, y + s(1), self.meters.1.0, s(32)));
         }
         if self.carbon_shown(w) {
@@ -1099,7 +1181,7 @@ impl App {
         }
     }
 
-    fn group_label(&self, g: u8) -> String {
+    pub(super) fn group_label(&self, g: u8) -> String {
         match self.groups.get(g as usize - 1) {
             Some(info) if info.collapsed => {
                 let n = self.tabs.iter().filter(|t| t.group == g).count();
@@ -1115,7 +1197,7 @@ impl App {
     }
 
     /// Group header on the tab bar: a colored dot plus the name; click to collapse or expand.
-    fn paint_group_head(&mut self, c: &Canvas, g: u8, r: RECT, dy: i32) {
+    fn paint_group_head(&mut self, c: &Canvas, g: u8, r: RECT) {
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
         let k = self.col();
@@ -1129,25 +1211,27 @@ impl App {
         let star = (r.left as f32 + s(13) as f32, (r.top + r.bottom) as f32 / 2.0);
         c.outline(&[mark::star(star, s(7) as f32)], op(col));
         let open = self.groups.get(g as usize - 1).is_some_and(|g| !g.collapsed);
-        if open && dy == 0 {
+        if open {
             c.round(&rect(r.left + s(24), r.bottom - s(2), r.right - r.left - s(24), s(1).max(1)), 0, 0xb0 << 24 | col & 0xff_ffff);
         }
         c.text(&label, &RECT { left: r.left + s(24), top: r.top, right: r.right - s(6), bottom: r.bottom }, &self.fonts.ui, k.text, LEFT);
-        self.hits.push((RECT { top: if dy == 0 { 0 } else { r.top + dy }, bottom: r.bottom + dy, ..r }, Hit::Group(g)));
+        self.hits.push((RECT { top: 0, ..r }, Hit::Group(g)));
+    }
+
+    pub(super) fn group_color(&self, g: u8) -> Option<u32> {
+        self.groups.get((g as usize).checked_sub(1)?).map(|g| Self::GROUP_COLS[(g.color as usize - 1) % 6])
     }
 
     /// Strip color for tab groups 1..=6.
     const GROUP_COLS: [u32; 6] = [0x00e0_263c, 0x00ff_8a2a, 0x00f2_c230, 0x003e_c46d, 0x003a_88ff, 0x009b_6bff];
 
-    /// One tab in `r`. `tw` = its share of the width; `dy` = distance of the canvas from the top of the window
-    /// (zero for the top tab bar).
-    fn paint_tab(&mut self, c: &Canvas, i: usize, r: RECT, tw: i32, dy: i32) {
+    /// One tab on the bar at the top, in `r`. `tw` = its share of the width.
+    fn paint_tab(&mut self, c: &Canvas, i: usize, r: RECT, tw: i32) {
         let k = self.col();
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
         let ga = op(self.ac());
         let ac = self.ac();
-        let down = |r: RECT| RECT { top: r.top + dy, bottom: r.bottom + dy, ..r };
         let t = &self.tabs[i];
         let (id, on) = (t.id, i == self.active);
         let v = self.glow(Hit::Tab(id)).max(self.glow(Hit::TabClose(id))).max(self.glow(Hit::TabAudio(id)));
@@ -1164,75 +1248,18 @@ impl App {
         if let Some(col) = (t.group != 0).then(|| self.groups.get(t.group as usize - 1)).flatten().map(|g| Self::GROUP_COLS[(g.color as usize - 1) % 6]) {
             // The line of the constellation, with a small star at every tab.
             let (line, dot) = (0xb0 << 24 | col & 0xff_ffff, s(3) as f32);
-            if dy == 0 {
-                c.round(&rect(r.left - s(4), r.bottom - s(2), r.right - r.left + s(4), s(1).max(1)), 0, line);
-                c.outline(&[mark::star((mid.0, r.bottom as f32 - s(1) as f32), dot)], op(col));
-            } else {
-                c.round(&rect(r.left + s(1), r.top - s(4), s(1).max(1), r.bottom - r.top + s(4)), 0, line);
-                c.outline(&[mark::star((r.left as f32 + s(1) as f32, mid.1), dot)], op(col));
-            }
+            c.round(&rect(r.left - s(4), r.bottom - s(2), r.right - r.left + s(4), s(1).max(1)), 0, line);
+            c.outline(&[mark::star((mid.0, r.bottom as f32 - s(1) as f32), dot)], op(col));
         }
         // On the top tab bar, the screen's top edge belongs to the tab: a cursor pushed all the way up still hits
         // it.
-        self.hits.push((if dy == 0 { RECT { top: 0, ..r } } else { down(r) }, Hit::Tab(id)));
+        self.hits.push((RECT { top: 0, ..r }, Hit::Tab(id)));
         let sleeping = t.sleeps();
         let mut x = r.left + s(12);
         let mut right = r.right - s(8);
         if tw >= s(40) {
-            let iy = (r.top + r.bottom - s(16)) / 2;
-            let ir = rect(x, iy, s(16), s(16));
-            // The ring of the tab in front. While a page loads, a moon runs along it.
-            let (wide, thick) = (s(15) as f32, (dpi as f32 / 64.0).max(1.2));
-            let ring = |near: bool| {
-                if t.burn.is_some() || !(on || t.loading) {
-                    return;
-                }
-                c.outline(&[mark::orbit(mid, wide, thick, near)], if t.loading { 0x80 << 24 | ac & 0xff_ffff } else { op(ac) });
-                if t.loading && near == (self.spin < 180.0) {
-                    c.outline(&[mark::disc(mark::on_orbit(mid, wide, self.spin), s(3) as f32)], op(ac));
-                }
-            };
-            ring(false);
-            if let Some(end) = t.burn {
-                // What is left of a Meteor tab: the ring burns down.
-                let total = (self.set.burn_min * 60).max(1) as f32;
-                let left = (end.saturating_duration_since(Instant::now()).as_secs_f32() / total).clamp(0.0, 1.0);
-                let o = inset(&ir, -s(5));
-                c.arc(&o, s(2), op(lerp(k.bar, k.dim, 0.35)), 0.0, 360.0);
-                c.arc(&o, s(2), op(ac), -90.0, (360.0 * left).clamp(4.0, 359.9));
-            }
-            if on && t.burn.is_none() && t.page != Page::Web {
-                // Gennium's own pages have no icon of a site; in front they are a planet of their own.
-                c.round(&inset(&ir, s(1)), s(7), ga);
-            } else if t.burn.is_some() && t.page != Page::Web {
-                c.text("\u{ECAD}", &ir, &self.fonts.icon, ac, CENTER);
-            } else if t.page == Page::Web {
-                self.badge(c, &t.url, t.label(), x, iy, s(16), t.icon.as_ref());
-            } else {
-                let g = match t.page {
-                    Page::History => "\u{E81C}",
-                    Page::Bookmarks => "\u{E734}",
-                    Page::Settings => "\u{E713}",
-                    Page::Memory => "\u{E950}",
-                    Page::Downloads => "\u{E896}",
-                    Page::Extensions => "\u{EA86}",
-                    Page::Store => "\u{E719}",
-                    _ => "",
-                };
-                if g.is_empty() {
-                    c.logo(x - s(1), iy - s(1), s(18));
-                } else {
-                    c.text(g, &ir, &self.fonts.icon, ac, CENTER);
-                }
-            }
-            if sleeping && !on && !t.loading {
-                // Its page is asleep and takes little memory: the icon is dim, with a moon beside it.
-                c.round(&inset(&ir, -s(1)), s(4), 0x80 << 24 | if v > 0.0 { lerp(k.bar, k.field, v * 0.6) } else { k.bar });
-                let moon = ((ir.right - s(1)) as f32, (ir.bottom - s(2)) as f32);
-                c.outline(&[mark::disc(moon, s(6) as f32)], op(k.bar));
-                c.outline(&[mark::crescent(moon, dpi as f32 / 96.0 * 4.6)], op(k.dim));
-            }
-            ring(true);
+            let ir = rect(x, (r.top + r.bottom - s(16)) / 2, s(16), s(16));
+            self.tab_icon(c, i, ir, op(if on { lerp(k.field, ac, 0.4) } else if v > 0.0 { lerp(k.bar, k.field, v * 0.6) } else { k.bar }));
             x += s(27);
         }
         let close = tw >= s(90) || (on && tw >= s(64));
@@ -1246,13 +1273,13 @@ impl App {
                 }
                 c.text("\u{E8BB}", &cr, &self.fonts.tiny, lerp(k.dim, 0xffffff, g), CENTER);
             }
-            self.hits.push((down(cr), Hit::TabClose(id)));
+            self.hits.push((cr, Hit::TabClose(id)));
             right -= s(25);
         }
         if let (Some(m), true) = (audio, tw >= s(110)) {
             let ar = rect(right - s(20), r.top + s(6), s(20), s(21));
             c.text(if m { "\u{E74F}" } else { "\u{E767}" }, &ar, &self.fonts.icon, ac, CENTER);
-            self.hits.push((down(ar), Hit::TabAudio(id)));
+            self.hits.push((ar, Hit::TabAudio(id)));
             right -= s(24);
         }
         if right > x + s(12) {
@@ -1261,67 +1288,64 @@ impl App {
         }
     }
 
-    /// The side tab bar, drawn on its own canvas that starts at `dy`.
-    fn paint_side(&mut self, buf: &Surface, dy: i32) {
-        let c = Canvas::new(&buf);
-        let k = self.col();
+    /// The icon of a tab: the site, which is the planet of its tab, on a surface in the color `back`.
+    pub(super) fn tab_icon(&self, c: &Canvas, i: usize, ir: RECT, back: u32) {
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
-        let base = if self.private { lerp(k.bar, 0x4a2a86, 0.45) } else { k.bar };
-        c.fill(&rect(0, 0, buf.w, buf.h), base);
-        if buf.w < s(40) {
-            // Closed until the cursor touches it: only a strip with a small grip.
-            c.round(&rect((buf.w - s(3)) / 2, buf.h / 2 - s(22), s(3), s(44)), s(1), op(lerp(k.hover, k.dim, 0.5)));
-            return;
-        }
-        let (w, step, top) = (buf.w - s(16), s(37), s(46));
-        enum Slot { Head(u8), Tab(usize) }
-        let mut slots: Vec<Slot> = Vec::new();
-        let mut prev = 0u8;
-        for i in 0..self.tabs.len() {
-            let g = self.tabs[i].group;
-            if g != 0 && g != prev {
-                slots.push(Slot::Head(g));
+        let (k, ac) = (self.col(), self.ac());
+        let (t, on) = (&self.tabs[i], i == self.active);
+        let d = ir.right - ir.left;
+        let mid = ((ir.left + ir.right) as f32 / 2.0, (ir.top + ir.bottom) as f32 / 2.0);
+        // The ring of the tab in front. While a page loads, a moon runs along it.
+        let (wide, thick) = (d as f32 * 0.94, (dpi as f32 / 64.0).max(1.2));
+        let gold = look::gold(self.dark);
+        let ring = |near: bool| {
+            if t.burn.is_some() || !(on || t.loading) {
+                return;
             }
-            prev = g;
-            if g != 0 && self.groups.get(g as usize - 1).is_some_and(|gr| gr.collapsed) {
-                continue;
+            c.outline(&[mark::orbit(mid, wide, thick, near)], if t.loading { 0x80 << 24 | gold } else { op(gold) });
+            if t.loading && near == (self.spin < 180.0) {
+                c.outline(&[mark::disc(mark::on_orbit(mid, wide, self.spin), s(3) as f32)], op(gold));
             }
-            slots.push(Slot::Tab(i));
+        };
+        ring(false);
+        if let Some(end) = t.burn {
+            // What is left of a Meteor tab: the ring burns down.
+            let total = (self.set.burn_min * 60).max(1) as f32;
+            let left = (end.saturating_duration_since(Instant::now()).as_secs_f32() / total).clamp(0.0, 1.0);
+            let o = inset(&ir, -s(4));
+            c.arc(&o, s(2), op(lerp(k.bar, k.dim, 0.35)), 0.0, 360.0);
+            c.arc(&o, s(2), op(ac), -90.0, (360.0 * left).clamp(4.0, 359.9));
         }
-        let n = slots.len() as i32;
-        let act = slots.iter().position(|sl| matches!(sl, Slot::Tab(i) if *i == self.active)).unwrap_or(0) as i32;
-        let view = (buf.h - top - s(6)).max(step);
-        let id = self.tabs[self.active].id;
-        if id != self.side_seen {
-            self.side_seen = id;
-            let y = act * step;
-            self.side_scroll = self.side_scroll.min(y).max(y + step - view);
-        }
-        self.side_scroll = self.side_scroll.clamp(0, (n * step - view).max(0));
-        for (si, sl) in slots.iter().enumerate() {
-            let y = top + si as i32 * step - self.side_scroll;
-            if y + step > top && y < buf.h {
-                match *sl {
-                    Slot::Head(g) => self.paint_group_head(&c, g, rect(s(8), y, w, s(33)), dy),
-                    Slot::Tab(i) => self.paint_tab(&c, i, rect(s(8), y, w, s(33)), w + s(4), dy),
-                }
+        if on && t.burn.is_none() && t.page != Page::Web {
+            // Gennium's own pages have no icon of a site; in front they are a planet of their own.
+            c.round(&inset(&ir, s(1)), d / 2, op(ac));
+        } else if t.burn.is_some() && t.page != Page::Web {
+            c.text("\u{ECAD}", &ir, &self.fonts.icon, ac, CENTER);
+        } else if t.page == Page::Web {
+            self.badge(c, &t.url, t.label(), ir.left, ir.top, d, t.icon.as_ref());
+        } else {
+            let g = match t.page {
+                Page::History => "\u{E81C}",
+                Page::Bookmarks => "\u{E734}",
+                Page::Settings => "\u{E713}",
+                Page::Memory => "\u{E950}",
+                Page::Downloads => "\u{E896}",
+                Page::Extensions => "\u{EA86}",
+                Page::Store => "\u{E719}",
+                _ => "",
+            };
+            if g.is_empty() {
+                c.logo(ir.left - s(1), ir.top - s(1), d + s(2));
+            } else {
+                c.text(g, &ir, &self.fonts.icon, ac, CENTER);
             }
         }
-        // The header is drawn last so that scrolled tabs do not show through it.
-        c.fill(&rect(0, 0, buf.w, top), base);
-        let r = rect(s(8), s(6), w, s(33));
-        let real = RECT { top: r.top + dy, bottom: r.bottom + dy, ..r };
-        self.hits.iter_mut().filter(|(_, h)| matches!(h, Hit::Tab(_) | Hit::TabClose(_) | Hit::TabAudio(_) | Hit::Group(_))).for_each(|(r, _)| r.top = r.top.max(dy + top));
-        let g = self.glow(Hit::NewTab);
-        c.round(&r, s(11), op(lerp(lerp(k.field, base, 0.35), k.hover, g)));
-        let wide = w > s(100);
-        c.text("\u{E710}", &rect(r.left + if wide { s(9) } else { (w - s(20)) / 2 }, r.top, s(20), s(33)), &self.fonts.icon, self.ac(), CENTER);
-        if wide {
-            c.text(tr("Tab baru"), &RECT { left: r.left + s(36), right: r.right - s(8), ..r }, &self.fonts.semi, k.text, LEFT);
+        if t.sleeps() && !on && !t.loading {
+            // Its page is asleep and takes little memory: the icon is dim.
+            c.round(&inset(&ir, -s(1)), s(4), 0x80 << 24 | back & 0xff_ffff);
         }
-        self.hits.push((real, Hit::NewTab));
-        c.fill(&rect(buf.w - 1, 0, 1, buf.h), k.field);
+        ring(true);
     }
 
     // ---- start page ----

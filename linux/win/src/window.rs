@@ -246,6 +246,12 @@ pub unsafe fn InvalidateRect(h: Option<HWND>, _r: Option<*const RECT>, _erase: b
     BOOL(1)
 }
 
+/// GTK always asks for the whole window.
+pub unsafe fn GetClipBox(_dc: HDC, r: &mut RECT) -> i32 {
+    *r = RECT { left: 0, top: 0, right: i32::MAX, bottom: i32::MAX };
+    2
+}
+
 /// Text is measured without a surface, so there is nothing to hand out.
 pub unsafe fn GetDC(_h: Option<HWND>) -> HDC {
     HDC::default()

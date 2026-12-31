@@ -109,7 +109,7 @@ pub struct Settings {
 
 /// Buttons visible from the start: forward through extensions. History, Bookmarks, and Downloads follow when
 /// chosen.
-pub const TOOLS_DEFAULT: u32 = 0x7f;
+pub const TOOLS_DEFAULT: u32 = 0x7b;
 
 /// Every part of the start page except the 12-hour clock.
 pub const HOME_DEFAULT: u32 = 0b11101;
@@ -122,7 +122,7 @@ impl Default for Settings {
             sleep_secs: 30,
             discard_min: 0,
             restore: true,
-            bookmark_bar: true,
+            bookmark_bar: false,
             bar_home: false,
             wallpaper: "tema:0".into(),
             accent: 0,
@@ -135,7 +135,7 @@ impl Default for Settings {
             dns_own: String::new(),
             updates: true,
             welcomed: false,
-            side_tabs: false,
+            side_tabs: true,
             side_shut: false,
             compact: false,
             tools: TOOLS_DEFAULT,

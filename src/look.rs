@@ -19,6 +19,10 @@ const LIGHT: [u32; 6] = [0xdbe4e2, 0xf1f5f4, 0x0b2229, 0x3f5a63, 0xc9d6d3, 0xeef
 pub const fn accent(dark: bool) -> u32 {
     if dark { 0x86b9b1 } else { 0x1a6065 }
 }
+/// The tab in front: the ring of its planet, and its share of the memory.
+pub const fn gold(dark: bool) -> u32 {
+    if dark { 0xdcb14a } else { 0x96690a }
+}
 /// Text and icons on that color.
 pub const fn ink(dark: bool) -> u32 {
     if dark { 0x041420 } else { 0xffffff }
@@ -76,6 +80,8 @@ mod tests {
                 assert!(contrast(accent(dark), back) >= 4.5, "{back:06x} {:.1}", contrast(accent(dark), back));
             }
             assert!(contrast(ink(dark), accent(dark)) >= 4.5);
+            // A shape, not a text.
+            assert!([bar, field, page].iter().all(|b| contrast(gold(dark), *b) >= 3.0));
         }
         for c in LETTERS {
             assert!(contrast(0xffffff, c) >= 4.5, "{c:06x} {:.1}", contrast(0xffffff, c));

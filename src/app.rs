@@ -36,6 +36,8 @@ mod intro;
 #[path = "shop_page.rs"]
 #[cfg_attr(target_os = "linux", allow(dead_code))] // its web engine cannot run extensions yet
 mod shop_page;
+#[path = "rail.rs"]
+mod rail;
 #[path = "ui.rs"]
 mod ui;
 #[path = "moving.rs"]
@@ -443,7 +445,7 @@ pub const SEEK_ID: i32 = 2;
 enum Hit {
     Tab(u64), TabClose(u64), TabAudio(u64), NewTab, Side, Back, Forward, Reload, Home, Star, Reader, Translate, Media, Menu, Omni, Lock, Tool(u8),
     Mark(usize), Folder(usize), MoreMarks(usize), Wall, Row(usize), RowDel(usize), ClearHistory, AddMark, Seek, SeekClear, Bar,
-    Close, Max, Min, Meter, Carbon, Burn, Shield, Nav(usize), Set(u8, u8), Group(u8),
+    Close, Max, Min, Meter, Carbon, Burn, Prefs, Command, Shield, Nav(usize), Set(u8, u8), Group(u8),
     Downloads, PickDns, Bare, Upgrade, NoNews, Dl(usize, u8), Ext(usize, u8), Shop(usize), Intro(u8),
 }
 
@@ -1074,10 +1076,13 @@ impl App {
     fn mem_total(&self) -> u64 {
         self.mem.iter().map(|m| m.bytes).sum::<u64>() / 1_048_576
     }
+    /// In MB. Tabs in the background are let go above it.
+    fn mem_limit(&self) -> u64 {
+        if self.set.mem_limit == 0 { 800 } else { self.set.mem_limit as u64 }
+    }
     /// Memory use relative to the limit, 0 to 1.
     fn heat(&self) -> f32 {
-        let limit = if self.set.mem_limit == 0 { 800 } else { self.set.mem_limit };
-        (self.mem_total() as f32 / limit as f32).clamp(0.0, 1.0)
+        (self.mem_total() as f32 / self.mem_limit() as f32).clamp(0.0, 1.0)
     }
     /// Add a site to the list that is never put to sleep.
     fn keep_awake(&mut self, text: &str) {
@@ -1172,16 +1177,6 @@ impl App {
     fn base_h(&self) -> i32 {
         self.tool_y() + self.s(if self.set.compact { 38 } else { 41 })
     }
-    /// Width of the side tab bar. In narrow windows only its icons.
-    fn side_w(&self, w: i32) -> i32 {
-        match self.set.side_tabs && !self.bar_hidden() {
-            false => 0,
-            true if self.set.side_shut => self.s(8),
-            true if self.set.side_slim || w < self.s(760) => self.s(60),
-            true => self.s(224),
-        }
-    }
-
     /// The side tabs widen under the cursor: from a strip, or from their icons.
     fn side_grows(&self) -> bool {
         self.set.side_tabs && (self.set.side_shut || self.set.side_slim)
@@ -1336,6 +1331,8 @@ impl App {
 
     fn focus_url(&mut self) {
         unsafe {
+            // It may be hidden behind the address that is painted there; see `resting`.
+            let _ = ShowWindow(self.edit, SW_SHOWNA);
             let _ = SetFocus(Some(self.edit));
             SendMessageW(self.edit, 0x00B1 /* EM_SETSEL */, Some(WPARAM(0)), Some(LPARAM(-1)));
         }
@@ -1909,6 +1906,8 @@ impl App {
 
     fn handle(&mut self, ev: Ev) {
         let mut paint = true;
+        // These two only change what the cursor is on.
+        let soft = matches!(ev, Ev::Anim | Ev::MouseMove(..));
         match ev {
             Ev::EnvReady(Ok(env)) => {
                 self.env_creating = false;
@@ -2959,7 +2958,8 @@ impl App {
         self.sync();
         self.drive();
         if paint {
-            let _ = unsafe { InvalidateRect(Some(self.hwnd), None, false) };
+            let part = if soft { self.soft_area() } else { None };
+            let _ = unsafe { InvalidateRect(Some(self.hwnd), part.as_ref().map(|r| r as *const RECT), false) };
         }
     }
 
@@ -3444,7 +3444,7 @@ impl App {
             let _ = ScreenToClient(self.hwnd, &mut p);
         }
         let x = side_x(p.x, 1, self.client_w());
-        x >= 0 && x < self.content.left && p.y >= self.content.top
+        x >= 0 && x < self.content.left && p.y >= 0
     }
 
     /// Take bookmarks from a file, or bookmarks and history from another browser's profile folder.
@@ -3529,7 +3529,7 @@ impl App {
         let side = self.side_w(r.right);
         // Widened side tabs push the page aside instead of narrowing it, so its content is not laid out again.
         let wide = self.side_grows() && self.side_open && side > 0;
-        let left = if wide { self.s(224) } else { side };
+        let left = if wide { self.s(rail::WIDE) } else { side };
         let content = rect(left, top, r.right - side, (r.bottom - top).max(0));
         let resized = content != self.content && !self.minimized;
         if resized {
@@ -3556,7 +3556,7 @@ impl App {
         let x = side_x(o.left + self.s(34), w, r.right);
         unsafe {
             let _ = SetWindowPos(self.edit, None, x, o.top + (o.bottom - o.top - h) / 2, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
-            let want = !self.bar_hidden();
+            let want = !self.bar_hidden() && !self.resting();
             if IsWindowVisible(self.edit).as_bool() != want && !min {
                 let _ = ShowWindow(self.edit, if want { SW_SHOWNA } else { SW_HIDE });
             }
@@ -3819,9 +3819,10 @@ impl App {
     /// Drag the pressed tab to the place under the cursor. The places come from what was painted, because pinned tabs are
     /// narrower and group names take room of their own.
     fn drag_tab(&mut self, id: u64, at: i32) -> bool {
-        let side = self.set.side_tabs;
+        let Some(pinned) = self.index(id).map(|i| self.tabs[i].pinned) else { return false };
+        let side = self.set.side_tabs && !pinned;
         let spots: Vec<(i32, i32, u64)> = self.hits.iter().filter_map(|(r, h)| match *h {
-            Hit::Tab(t) => Some(if side { (r.top, r.bottom, t) } else { (r.left, r.right, t) }),
+            Hit::Tab(t) if self.index(t).is_some_and(|i| self.tabs[i].pinned == pinned) => Some(if side { (r.top, r.bottom, t) } else { (r.left, r.right, t) }),
             _ => None,
         }).collect();
         let (Some(lo), Some(hi)) = (spots.iter().map(|s| s.0).min(), spots.iter().map(|s| s.1).max()) else { return false };
@@ -3986,6 +3987,8 @@ impl App {
             Hit::Meter => self.modals.push(Modal::Meter),
             Hit::Carbon => self.modals.push(Modal::Carbon),
             Hit::Burn => self.command(Cmd::Burn),
+            Hit::Prefs => self.toggle_page(Page::Settings),
+            Hit::Command => self.focus_url(),
             Hit::Shield => self.handle(Ev::Section(ui::PRIVACY)),
             Hit::Nav(i) => {
                 self.section = i;
@@ -4035,7 +4038,8 @@ impl App {
             return self.scroll != old;
         }
         if let (true, Some(Hit::Tab(id))) = (left, self.pressed) {
-            if self.drag_tab(id, if self.set.side_tabs { y } else { x }) {
+            let pinned = self.index(id).is_some_and(|i| self.tabs[i].pinned);
+            if self.drag_tab(id, if self.set.side_tabs && !pinned { y } else { x }) {
                 return true;
             }
         }
@@ -4048,7 +4052,7 @@ impl App {
         } else if !left && self.drop_drag() {
             return true;
         }
-        self.side_hover(x >= 0 && x < self.content.left && y >= self.content.top);
+        self.side_hover(x >= 0 && x < self.content.left && y >= 0);
         let h = self.find(x, y);
         let changed = h != self.hover;
         self.hover = h;

@@ -17,7 +17,7 @@ path = "src/main.rs"
 
 [features]
 # Lets a script use the interface; see src/uji.rs. Never part of a release.
-uji = []
+uji = ["windows/uji"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

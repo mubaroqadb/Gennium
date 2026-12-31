@@ -62,6 +62,17 @@ fn press(kind: NSEventType, x: f64, y: f64, clicks: isize, flags: NSEventModifie
     }
 }
 
+fn glide(x: f64, y: f64) {
+    let Some(w) = target() else { return };
+    let Some(v) = w.contentView() else { return };
+    let e = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+        NSEventType::MouseMoved, NSPoint::new(x, v.frame().size.height - y), NSEventModifierFlags::empty(), NSProcessInfo::processInfo().systemUptime(), w.windowNumber(), None, 0, 0, 1.0,
+    );
+    if let Some(e) = e {
+        v.mouseMoved(&e);
+    }
+}
+
 fn middle(x: f64, y: f64) {
     use objc2_core_graphics::{CGEvent, CGEventField, CGEventType, CGMouseButton};
     let Some(w) = target() else { return };
@@ -115,7 +126,8 @@ fn run(l: &str) {
                 eprintln!("status: aktif={} kunci={} utama={} penuh={} terlihat={seen}", a.isActive(), w.isKeyWindow(), w.isMainWindow(), host::is_full());
             }
         }
-        ("geser", [x, y]) => mouse(T::MouseMoved, *x, *y, 0),
+        // The system only reports movements to the window in use, so this goes to the view itself.
+        ("geser", [x, y]) => glide(*x, *y),
         ("tarik", [x, y, x2, y2]) => {
             mouse(T::LeftMouseDown, *x, *y, 1);
             (1..=8).for_each(|i| mouse(T::LeftMouseDragged, x + (x2 - x) * i as f64 / 8.0, y + (y2 - y) * i as f64 / 8.0, 1));

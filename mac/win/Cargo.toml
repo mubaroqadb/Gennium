@@ -8,6 +8,10 @@ license = "Apache-2.0"
 [lib]
 name = "windows"
 
+[features]
+# See ../src/uji.rs.
+uji = []
+
 [dependencies]
 block2 = "0.6"
 objc2 = "0.6"
