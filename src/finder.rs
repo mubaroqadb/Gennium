@@ -298,7 +298,7 @@ impl App {
     pub(super) fn paint_land(&self, c: &Canvas, r: &RECT, night: bool) {
         let (w, h) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
         let (sky, ridges, planet, bands, ring) = if night {
-            (if self.black() { 0 } else { self.col().page }, [0x06_2029, 0x09_303b, 0x0d_414c], 0x4b_7273, 0x62_8c8a, 0xdc_b14a)
+            (if self.black() { 0 } else { look::DEEP }, [0x06_2029, 0x09_303b, 0x0d_414c], 0x4b_7273, 0x62_8c8a, 0xdc_b14a)
         } else {
             (self.col().page, [0xd9_e4e1, 0xc4_d5d1, 0xad_c4bf], 0x86_b9b1, 0xa0_cac3, 0xc7_9a2e)
         };
