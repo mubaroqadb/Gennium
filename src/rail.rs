@@ -335,12 +335,24 @@ impl App {
         }
     }
 
-    /// The part of the window that hovering and loading change now, or nothing when that is all of it.
-    pub(super) fn soft_area(&self) -> Option<RECT> {
+    /// The rail alone, the toolbar alone, or nothing for the whole window.
+    fn area(&self, rail: bool, bar: bool) -> Option<RECT> {
         let mut r = RECT::default();
         let _ = unsafe { GetClientRect(self.hwnd, &mut r) };
         let (side, top) = (self.content.left, self.chrome_h());
-        if side <= 0 || self.intro.is_some() || self.tabs.iter().any(|t| t.loading) || self.toggling() {
+        let (x, w, h) = match (rail && side > 0, bar && top > 0) {
+            (true, false) => (0, side, r.bottom),
+            (false, true) => (side, r.right - side, top),
+            _ => return None,
+        };
+        let x = side_x(x, w, r.right);
+        Some(RECT { left: x, top: 0, right: x + w, bottom: h })
+    }
+
+    /// The part of the window that hovering changes now, or nothing when that is all of it.
+    pub(super) fn soft_area(&self) -> Option<RECT> {
+        let (side, top) = (self.content.left, self.chrome_h());
+        if self.intro.is_some() || self.tabs.iter().any(|t| t.loading) || self.toggling() {
             return None;
         }
         let (mut rail, mut bar) = (false, false);
@@ -353,12 +365,17 @@ impl App {
                 }
             }
         }
-        let (x, w, h) = match (rail, bar) {
-            (true, false) => (0, side, r.bottom),
-            (false, true) => (side, r.right - side, top),
-            _ => return None,
-        };
-        let x = side_x(x, w, r.right);
-        Some(RECT { left: x, top: 0, right: x + w, bottom: h })
+        self.area(rail, bar)
+    }
+
+    /// The same for what changes by itself: the memory, the footprint, and which tabs sleep. Painting takes memory too, so
+    /// painting everything for a new number would be the reason for the next one.
+    pub(super) fn tick_area(&self) -> Option<RECT> {
+        let t = &self.tabs[self.active];
+        let page = t.page == Page::Memory || t.page == Page::Home && t.burn.is_some();
+        if page || self.intro.is_some() || self.set.side_tabs && !self.rail_tells() {
+            return None;
+        }
+        self.area(self.set.side_tabs, !self.set.side_tabs)
     }
 }

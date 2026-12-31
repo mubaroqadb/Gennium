@@ -786,7 +786,7 @@ impl App {
             self.hits.retain(|(r, _)| r.left >= side);
             return self.paint_side(dc, side, &r);
         }
-        if side > 0 && clip.left >= to && clip.right <= to + r.right - side && clip.bottom <= top {
+        if clip.left >= to && clip.right <= to + r.right - side && clip.bottom <= top {
             self.hits.retain(|(r, _)| r.left < side || r.top >= top);
             let bar = self.paint_bars(dc, side, r.right, top);
             return bar.copy_to(dc, to, 0);

@@ -1909,6 +1909,7 @@ impl App {
         let mut paint = true;
         // These two only change what the cursor is on.
         let soft = matches!(ev, Ev::Anim | Ev::MouseMove(..));
+        let tick = matches!(ev, Ev::Tick);
         match ev {
             Ev::EnvReady(Ok(env)) => {
                 self.env_creating = false;
@@ -2954,7 +2955,7 @@ impl App {
         self.sync();
         self.drive();
         if paint {
-            let part = if soft { self.soft_area() } else { None };
+            let part = if soft { self.soft_area() } else if tick { self.tick_area() } else { None };
             let _ = unsafe { InvalidateRect(Some(self.hwnd), part.as_ref().map(|r| r as *const RECT), false) };
         }
     }
@@ -3331,7 +3332,8 @@ impl App {
             self.own_thumb = None;
         }
         let m = unsafe { GetLocalTime() }.wMinute;
-        if m != std::mem::replace(&mut self.minute, m) && self.tabs[self.active].page == Page::Home {
+        // A Meteor tab says how many minutes it has left.
+        if m != std::mem::replace(&mut self.minute, m) && self.tabs[self.active].page == Page::Home && self.tabs[self.active].burn.is_some() {
             changed = true;
         }
         changed
