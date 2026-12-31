@@ -732,6 +732,9 @@ pub struct App {
     /// When Gennium was last used or busy. None: it has given back since then what it does not need.
     #[cfg(windows)]
     used: Option<Instant>,
+    /// When it did so last. Not again and again for a page that keeps loading.
+    #[cfg(windows)]
+    gave: Option<Instant>,
     content: RECT,
     menu: HWND,
     pop: Option<ui::Pop>,
@@ -958,7 +961,9 @@ impl App {
             mem: vec![],
             minute: 99,
             #[cfg(windows)]
-            used: None,
+            used: Some(Instant::now()),
+            #[cfg(windows)]
+            gave: None,
             content: RECT::default(),
             menu,
             pop: None,
@@ -1941,6 +1946,10 @@ impl App {
         // These two only change what the cursor is on.
         let soft = matches!(ev, Ev::Anim | Ev::MouseMove(..));
         let tick = matches!(ev, Ev::Tick);
+        #[cfg(windows)]
+        if matches!(ev, Ev::Loading(_) | Ev::Loaded(..) | Ev::ViewReady(..) | Ev::Cmd(_) | Ev::MouseDown(..)) {
+            self.used = Some(Instant::now());
+        }
         match ev {
             Ev::EnvReady(Ok(env)) => {
                 self.env_creating = false;
@@ -3332,7 +3341,8 @@ impl App {
                 self.used = Some(Instant::now());
             } else if idle < REST && unsafe { GetForegroundWindow() } == self.hwnd {
                 self.used = Instant::now().checked_sub(idle);
-            } else if self.used.take_if(|at| at.elapsed() >= REST).is_some() {
+            } else if self.gave.is_none_or(|at| at.elapsed() >= REST * 3) && self.used.take_if(|at| at.elapsed() >= REST).is_some() {
+                self.gave = Some(Instant::now());
                 engine::give_back(self.env.as_ref());
             }
         }
