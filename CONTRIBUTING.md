@@ -96,7 +96,7 @@ Make a new catalog of the store as well, with `python3 tools/shop.py build`: it 
 
 Gennium only offers a new version when its file is signed. `tools/sign.sh VERSION FILE` makes `FILE.sig` for `Gennium.msi`, `Gennium-32bit.msi`, `Gennium-Setup.exe`, `Gennium.dmg`, `Gennium.deb`, `Gennium-arm64.deb`, and the two archives for Linux; the signatures are uploaded with the release, and the installers in one line check them as well. It refuses a file without the attestation of that workflow, so sign what was downloaded from GitHub. The key is in the Keychain of the one who publishes and nowhere else, `KEY` in `src/update.rs` is its public half.
 
-The new version number goes into `main` with a pull request too: four `Cargo.toml` and three `Cargo.lock` files. The tag `v` with that number is set after the merge, and starts the workflow.
+The new version number goes into `main` with a pull request too: four `Cargo.toml` and three `Cargo.lock` files. Once it is approved, the tag `v` with that number is set on its last commit and starts the workflow. The pull request is merged when the release is out, so that the links in the README never lead to files that are not there yet.
 
 ## Security
 
