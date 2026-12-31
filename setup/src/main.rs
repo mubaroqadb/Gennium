@@ -9,6 +9,7 @@ mod gfx;
 mod lang;
 #[path = "../../src/scene.rs"]
 mod scene;
+mod planet;
 mod work;
 
 use gfx::*;
@@ -191,8 +192,8 @@ impl Setup {
         let g = if self.hover == Some(hit) { self.glow } else { 0.0 };
         let half = (r.bottom - r.top) / 2;
         if main {
-            c.round2(&grow(&r, self.s(6)), half + self.s(6), ((0x26 as f32 + g * 60.0) as u32) << 24 | TEAL & WHITE, ((0x26 as f32 + g * 60.0) as u32) << 24 | MIST & WHITE);
-            c.round2(&grow(&r, (g * self.s(2) as f32) as i32), half + self.s(2), TEAL, MIST);
+            c.round(&grow(&r, self.s(6)), half + self.s(6), ((0x26 as f32 + g * 60.0) as u32) << 24 | MIST & WHITE);
+            c.round(&grow(&r, (g * self.s(2) as f32) as i32), half + self.s(2), MIST);
         } else {
             c.round(&r, half, 0x70ff_ffff);
             c.round(&grow(&r, -self.s(1)), half - self.s(1), 0xff00_0000 | mix(0x0b3541, 0x2b5559, g));
@@ -209,7 +210,7 @@ impl Setup {
         c.round(&r, s(20), 0xb0 << 24 | mix(0x041420, 0x17444f, g));
         let b = rect(x + s(10), y + s(10), s(20), s(20));
         if self.opts[i] {
-            c.round2(&b, s(7), TEAL, MIST);
+            c.round(&b, s(7), MIST);
             c.text("\u{E73E}", &b, &self.icon, INK, CENTER);
         } else {
             c.round(&b, s(7), 0x55ff_ffff);
@@ -386,7 +387,7 @@ impl Setup {
                 for (at, i) in lang::ORDER.into_iter().enumerate() {
                     let r = rect(s(60) + at as i32 % cols * cw + s(6), top + at as i32 / cols * step + s(8), cw - s(12), s(42));
                     if self.lang == i {
-                        c.round2(&r, s(21), TEAL, MIST);
+                        c.round(&r, s(21), MIST);
                     } else {
                         let g = if self.hover == Some(Hit::Lang(i)) { self.glow } else { 0.0 };
                         c.round(&r, s(21), ((110.0 + g * 110.0) as u32) << 24 | 0x17444f);
@@ -558,7 +559,7 @@ fn main() {
             let mut order: Vec<usize> = (0..LEVELS).collect();
             order.sort_by_key(|i| i.abs_diff(first));
             for i in order {
-                let px = scene::render(0, i as f32 / (LEVELS - 1) as f32, 3, 0.0, w as usize, h as usize);
+                let px = planet::render(i as f32 / (LEVELS - 1) as f32, w as usize, h as usize);
                 if sky.send(Note::Sky(i, px)).is_err() {
                     return;
                 }
@@ -617,7 +618,7 @@ mod tests {
             (s.page, s.shown, s.choosing) = (page, part, name == "bahasa");
             let heat = 0.15 + 0.85 * part;
             for i in 0..LEVELS {
-                s.sky[i] = Some(Surface::from_pixels(screen, &scene::render(0, heat, 3, 0.0, W as usize, H as usize), W, H));
+                s.sky[i] = Some(Surface::from_pixels(screen, &planet::render(heat, W as usize, H as usize), W, H));
             }
             let to_ = Surface::new(screen, W, H);
             s.paint(to_.dc);

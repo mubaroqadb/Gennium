@@ -22,6 +22,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: rustup default stable
       - run: cargo test --locked -p gennium
+      - name: The installer, with any file in place of the program
+        shell: bash
+        run: |
+          mkdir -p dist
+          echo stand-in > dist/Gennium.exe
+          cargo test --locked -p gennium-setup
 
   macos:
     runs-on: macos-15-intel

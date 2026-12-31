@@ -113,7 +113,7 @@ mod tests {
     /// Every icon the code names is in the file, and stays inside its square.
     #[test]
     fn semua_ikon_ada() {
-        for src in [include_str!("app.rs"), include_str!("ui.rs"), include_str!("dl.rs"), include_str!("ext.rs"), include_str!("intro.rs"), include_str!("media.rs"), include_str!("shop_page.rs"), include_str!("crx.rs")] {
+        for src in [include_str!("app.rs"), include_str!("ui.rs"), include_str!("dl.rs"), include_str!("ext.rs"), include_str!("intro.rs"), include_str!("media.rs"), include_str!("shop_page.rs"), include_str!("crx.rs"), include_str!("../setup/src/main.rs")] {
             for part in src.split("\\u{").skip(1) {
                 let Some(c) = part.split('}').next().and_then(|h| u32::from_str_radix(h, 16).ok()).and_then(char::from_u32) else { continue };
                 if ('\u{E000}'..='\u{F8FF}').contains(&c) && c != '\u{ECAD}' && c != '\u{EFFF}' {
