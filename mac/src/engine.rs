@@ -38,6 +38,8 @@ thread_local! {
     pub static STILL: Cell<bool> = const { Cell::new(false) };
     /// Every download waits until the user has chosen where to save it.
     pub static ASK: Cell<bool> = const { Cell::new(false) };
+    /// Whether clicked torrent links are handed to Gennium's torrent service.
+    pub static TORRENT_LINKS: Cell<bool> = const { Cell::new(true) };
     /// The web engine warns about dangerous sites. For that it asks Microsoft, or on macOS Google and Apple.
     pub static WARN: Cell<bool> = const { Cell::new(true) };
     /// Sites without a dark mode are darkened.
@@ -1581,10 +1583,14 @@ impl Hand {
         // SAFETY: on the main thread.
         let (url, kind, keys, target, file) = unsafe { (a.request().URL(), a.navigationType(), a.modifierFlags(), a.targetFrame(), a.shouldPerformDownload()) };
         let Some(url) = url.and_then(|u| u.absoluteString()).map(|u| u.to_string()) else { return NO };
+        let asked = kind == WKNavigationType::LinkActivated;
+        if asked && TORRENT_LINKS.get() && crate::torrent::is_link(&url) {
+            post(Ev::TorrentLink(url));
+            return NO;
+        }
         if file {
             return WKNavigationActionPolicy::Download;
         }
-        let asked = kind == WKNavigationType::LinkActivated;
         let main = target.as_ref().is_none_or(|t| unsafe { t.isMainFrame() });
         // Programs such as Mail and the App Store have their own kinds of addresses.
         if !for_us(&url) {

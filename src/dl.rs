@@ -287,6 +287,11 @@ impl App {
             why: "", marks: VecDeque::new(), speed: 0.0, active: Duration::ZERO, last: Instant::now(), gone: false, fresh: true, told: None, older: Vec::new(),
         };
         self.dls.push(d);
+        if self.set.open_new_downloads && self.set.dl_sidebar_default {
+            self.downloads_sidebar = true;
+            self.downloads_tab = 2;
+            self.downloads_history = false;
+        }
         // A small file may be complete by now. That is news as well.
         self.dl_poll();
     }
@@ -301,6 +306,29 @@ impl App {
         };
         d.poll();
         self.dls.push(d);
+        if self.set.open_new_downloads && self.set.dl_sidebar_default {
+            self.downloads_sidebar = true;
+            self.downloads_tab = 2;
+            self.downloads_history = false;
+        }
+    }
+
+    pub(super) fn dl_ytdlp(&mut self, item: crate::ytdlp::Format, url: String) {
+        let dir = crate::media::target_dir(&self.set.downloads);
+        let job = crate::ytdlp::start(item, url, dir);
+        let path = job.path();
+        let keep = !self.private && self.tabs[self.active].burn.is_none();
+        let mut d = Dl {
+            tab: 0, host: job.host.clone(), op: None, job: Some(job), keep, path, got: 0, total: 0, state: State::Run,
+            why: "", marks: VecDeque::new(), speed: 0.0, active: Duration::ZERO, last: Instant::now(), gone: false, fresh: true, told: None, older: Vec::new(),
+        };
+        d.poll();
+        self.dls.push(d);
+        if self.set.open_new_downloads && self.set.dl_sidebar_default {
+            self.downloads_sidebar = true;
+            self.downloads_tab = 2;
+            self.downloads_history = false;
+        }
     }
 
     /// Whether downloads of `tab` (or of all tabs) are really still running. Files only waiting to be checked do
@@ -333,12 +361,12 @@ impl App {
     pub(super) fn dl_guard(&mut self, _tab: Option<u64>) {}
 
     pub(super) fn dl_running(&self) -> bool {
-        self.dls.iter().any(|d| d.state == State::Run)
+        self.dls.iter().any(|d| d.state == State::Run) || self.torrents.is_running()
     }
 
     /// What the toolbar says about downloads is going to change.
     pub(super) fn dl_moving(&self) -> bool {
-        self.dls.iter().any(|d| d.state == State::Run || d.told.is_some())
+        self.dls.iter().any(|d| d.state == State::Run || d.told.is_some()) || self.torrents.is_moving()
     }
 
     /// Stop saying that downloads have ended: after a while, or when their own page is open. Not while others still run,
@@ -408,6 +436,26 @@ impl App {
     }
 
     pub(super) fn dl_act(&mut self, i: usize, what: u8) {
+        if crate::torrent::is_id(i) {
+            let id = crate::torrent::raw_id(i);
+            match what {
+                0 => if let Some(path) = self.torrents.open_path(id) {
+                    unsafe { windows::Win32::UI::Shell::ShellExecuteW(Some(self.hwnd), w!("open"), &HSTRING::from(path.as_path()), None, None, SW_SHOWNORMAL); }
+                },
+                1 => self.torrents.toggle(id),
+                2 | 4 => self.torrents.remove(id, false),
+                _ => {}
+            }
+            return;
+        }
+        if what == 0 && self.set.torrent_links {
+            if let Some(path) = self.dls.get(i).map(|download| download.path.clone()) {
+                if path.extension().and_then(std::ffi::OsStr::to_str).is_some_and(|ext| ext.eq_ignore_ascii_case("torrent")) {
+                    self.add_torrent(crate::torrent::Input::File(path));
+                    return;
+                }
+            }
+        }
         if what == TIDY {
             return self.dl_tidy();
         }
@@ -460,10 +508,10 @@ impl App {
     pub(super) fn dl_pill_w(&self, w: i32) -> i32 {
         let news = self.dl_news();
         if w <= self.s(700) {
-            return if news.is_some() { self.s(34 + 8) } else { 0 }; // only the icon
+            return self.s(42); // the manager button stays available at every width
         }
-        if !self.dls.iter().any(|d| d.fresh) {
-            return 0;
+        if !self.dls.iter().any(|d| d.fresh) && !self.torrents.is_running() {
+            return self.s(42);
         }
         // Every digit counts as a zero, so that the bar does not move while the numbers change.
         let text = news.as_ref().map_or_else(|| self.dl_label().0.chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect(), |n| n.1.clone());
@@ -490,15 +538,18 @@ impl App {
     }
 
     /// The text of that pill, and how far the downloads are, from 0 to 1.
-    fn dl_label(&self) -> (String, f32) {
+    pub(super) fn dl_label(&self) -> (String, f32) {
         let run: Vec<&Dl> = self.dls.iter().filter(|d| d.state == State::Run).collect();
-        if run.is_empty() {
+        let torrent_run: Vec<_> = self.torrents.items().into_iter().filter(|item| item.state == 0).collect();
+        if run.is_empty() && torrent_run.is_empty() {
             let d = self.dls.iter().rev().find(|d| d.fresh);
             return (tr(match d.map(|d| d.state) { Some(State::Paused) => "Dijeda", Some(State::Stopped) => "Unduhan", _ => "Selesai" }).to_string(), 1.0);
         }
-        let (got, total) = run.iter().fold((0i64, 0i64), |a, d| (a.0 + d.got, a.1 + d.total.max(d.got)));
+        let got = run.iter().map(|d| d.got.max(0) as u64).sum::<u64>() + torrent_run.iter().map(|d| d.got).sum::<u64>();
+        let total = run.iter().map(|d| d.total.max(d.got).max(0) as u64).sum::<u64>() + torrent_run.iter().map(|d| d.total).sum::<u64>();
+        let speed = run.iter().map(|d| d.speed.max(0.0)).sum::<f64>() + torrent_run.iter().map(|d| d.speed).sum::<f64>();
         let part = got as f32 / total.max(1) as f32;
-        (format!("{:.0}%  ·  {}/s", part * 100.0, size(run.iter().map(|d| d.speed).sum())), part)
+        (format!("{:.0}%  ·  {}/s", part * 100.0, size(speed)), part)
     }
 
     pub(super) fn paint_dl_pill(&mut self, c: &Canvas, r: RECT) {
@@ -513,6 +564,11 @@ impl App {
             c.text(&text, &RECT { left: r.left + s(32), right: r.right - s(12), ..r }, &self.fonts.small, ink, LEFT);
             return self.hits.push((r, Hit::Downloads));
         }
+        if !self.dls.iter().any(|d| d.fresh) {
+            if g > 0.0 { c.round(&r, s(16), ((g * 255.0) as u32) << 24 | k.hover); }
+            c.text("\u{E896}", &r, &self.fonts.icon, if self.downloads_sidebar { self.ac() } else { k.text }, CENTER);
+            return self.hits.push((r, Hit::Downloads));
+        }
         if g > 0.0 {
             c.round(&r, s(16), ((g * 255.0) as u32) << 24 | k.hover);
         }
@@ -522,6 +578,121 @@ impl App {
         c.round(&RECT { right: bar.left + ((s(24) as f32 * part) as i32).max(s(5)), ..bar }, s(2), op(self.ac()));
         c.text(&text, &RECT { left: r.left + s(40), right: r.right - s(2), ..r }, &self.fonts.small, k.text, LEFT);
         self.hits.push((r, Hit::Downloads));
+    }
+
+    pub(super) fn sidebar_downloads(&self) -> Vec<(usize, String, String, f32, u8)> {
+        let mut items: Vec<_> = self.dls.iter().enumerate().rev().map(|(i, d)| {
+            let status = match d.state { State::Run => 0, State::Paused => 1, State::Done => 2, State::Stopped => 3 };
+            (i, d.name(), d.info(), d.part(), status)
+        }).collect();
+        items.extend(self.torrents.items().into_iter().rev().map(|item| (
+            item.id | crate::torrent::ID_TAG,
+            item.name,
+            item.info,
+            item.progress,
+            item.state,
+        )));
+        items
+    }
+
+    pub(super) fn dl_clear_history(&mut self) {
+        self.dls.retain(|item| matches!(item.state, State::Run | State::Paused));
+        self.save_dls();
+        self.torrents.clear_history(false);
+    }
+
+    pub(super) fn add_torrent(&mut self, input: crate::torrent::Input) {
+        let output = crate::media::target_dir(&self.set.downloads);
+        if let Err(error) = self.torrents.add(input, output) {
+            self.modals.push(Modal::Msg(error));
+            return;
+        }
+        if self.set.open_new_downloads {
+            self.downloads_sidebar = true;
+            self.downloads_tab = 2;
+            self.downloads_history = false;
+            self.downloads_scroll = 0;
+        }
+    }
+
+    /// Delete one completed download's file, then remove its history record.
+    pub(super) fn dl_delete_history_file(&mut self, i: usize) {
+        if crate::torrent::is_id(i) {
+            self.torrents.remove(crate::torrent::raw_id(i), true);
+            return;
+        }
+        let Some(item) = self.dls.get(i) else { return };
+        if matches!(item.state, State::Run | State::Paused) { return; }
+        let path = item.path.clone();
+        if path.as_os_str().is_empty() { return; }
+        match std::fs::remove_file(&path) {
+            Ok(()) => {
+                self.dls.remove(i);
+                self.save_dls();
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                self.dls.remove(i);
+                self.save_dls();
+            }
+            Err(_) => self.modals.push(Modal::Msg(tr("Berkas tidak dapat dihapus dan tetap ada di Riwayat.").into())),
+        }
+    }
+
+    /// Stop an active download before removing its record, optionally deleting its partial file too.
+    pub(super) fn dl_remove_active(&mut self, i: usize, delete_file: bool) {
+        if crate::torrent::is_id(i) {
+            self.torrents.remove(crate::torrent::raw_id(i), delete_file);
+            return;
+        }
+        let Some(item) = self.dls.get_mut(i) else { return };
+        if !matches!(item.state, State::Run | State::Paused) { return; }
+        if let Some(op) = &item.op { let _ = unsafe { op.Cancel() }; }
+        if let Some(job) = &item.job { job.cancel(); }
+        let path = item.path.clone();
+        if delete_file && !path.as_os_str().is_empty() && path.exists() {
+            if std::fs::remove_file(&path).is_err() {
+                self.modals.push(Modal::Msg(tr("Berkas tidak dapat dihapus; unduhan dihentikan dan tetap ada di Aktif.").into()));
+                return;
+            }
+        }
+        self.dls.remove(i);
+        self.save_dls();
+    }
+
+    /// Actions offered by the History clear menu: remove records, remove files and records, or open the folder.
+    pub(super) fn dl_clear_action(&mut self, action: u8) {
+        match action {
+            0 => self.dl_clear_history(),
+            1 => {
+                let mut failed = 0usize;
+                self.dls.retain(|item| {
+                    if matches!(item.state, State::Run | State::Paused) { return true; }
+                    if item.path.as_os_str().is_empty() || !item.path.exists() { return false; }
+                    match std::fs::remove_file(&item.path) {
+                        Ok(()) => false,
+                        Err(_) => { failed += 1; true }
+                    }
+                });
+                self.save_dls();
+                self.torrents.clear_history(true);
+                if failed > 0 {
+                    self.modals.push(Modal::Msg(trf("{} berkas tidak dapat dihapus dan tetap ada di Riwayat.", &[&failed])));
+                }
+            }
+            2 => {
+                let dir = crate::media::target_dir(&self.set.downloads);
+                #[cfg(windows)]
+                {
+                    use std::os::windows::process::CommandExt;
+                    let _ = std::process::Command::new("explorer.exe").raw_arg(format!("\"{}\"", dir.display())).spawn();
+                }
+                #[cfg(not(windows))]
+                {
+                    let _ = std::process::Command::new("xdg-open").arg(dir).spawn();
+                }
+            }
+            _ => {}
+        }
     }
 
     pub(super) fn paint_downloads(&mut self, buf: &Surface) {

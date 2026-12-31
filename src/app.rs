@@ -14,7 +14,7 @@ use crate::update;
 use crate::scene;
 use crate::store::{self, *};
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -59,6 +59,9 @@ thread_local! {
     /// them while `APP` is borrowed (the box would turn white if that failed).
     pub static EDIT_COLORS: Cell<(COLORREF, COLORREF, HBRUSH)> =
         const { Cell::new((COLORREF(0), COLORREF(0), HBRUSH(std::ptr::null_mut()))) };
+    /// Row-matched background for the inline Arc folder rename control.
+    pub static ARC_INLINE_EDIT_COLORS: Cell<(COLORREF, HBRUSH)> =
+        const { Cell::new((COLORREF(0), HBRUSH(std::ptr::null_mut()))) };
 }
 
 pub const WM_DRAIN: u32 = WM_APP + 1;
@@ -79,6 +82,17 @@ pub const WM_EXT: u32 = WM_APP + 5;
 pub const WM_TRANSLATE: u32 = WM_APP + 7;
 /// Sent by a media probe when its answer is ready.
 pub const WM_MEDIA: u32 = WM_APP + 8;
+pub const WM_LB: u32 = WM_APP + 12;
+pub const WM_SUGGEST: u32 = WM_APP + 13;
+pub const WM_TORRENT: u32 = WM_APP + 14;
+
+enum LbMsg {
+    Resolved(u64, String, Result<Vec<crate::ytdlp::Format>, String>),
+    InstallProgress(f32, String),
+    Installed(Result<String, String>),
+    Updated(String),
+    Thumb(String, Option<Vec<u8>>),
+}
 /// The user clicked or closed a website's notification.
 pub const WM_NOTE: u32 = WM_APP + 9;
 /// Tab, the playlist that was read, and what it holds.
@@ -121,6 +135,9 @@ pub enum ExtEv {
 }
 
 pub enum Ev {
+    Arc(ui::arc::Action),
+    UseArcStyle,
+    TabLayout(bool),
     EnvReady(windows::core::Result<Env>),
     ViewReady(u64, windows::core::Result<engine::Ctl>),
     EngineDied,
@@ -202,6 +219,7 @@ pub enum Ev {
     NewProfile,
     DelBookmark(usize),
     OpenMark(String),
+    OpenNew(String),
     /// Open the Bookmarks page at this folder.
     MarkDir(String),
     MoveMenu(usize),
@@ -231,12 +249,17 @@ pub enum Ev {
     MouseUp(i32, i32),
     MouseMove(i32, i32, bool),
     MouseLeave,
-    Wheel(i32),
+    WheelAt(i32, i32, i32),
+    ArcRenameCommit,
+    ArcRenameCancel,
+    ArcRenameTyping,
     UrlTyped,
     UrlEnter,
     UrlEsc,
     UrlArrow(i32),
+    UrlFocus,
     UrlBlur,
+    SuggestMsg,
     /// The bookmark search box changed, or gained or lost the focus.
     Seek,
     SeekFocus,
@@ -257,6 +280,11 @@ pub enum Ev {
     ForceQuit,
     PopMove(i32, i32),
     PopClick(i32, i32),
+    DialogClick(i32, i32),
+    EnginePickerClick(usize),
+    EnginePickerWheel(i32),
+    EnginePickerHover(Option<usize>),
+    DialogClose,
     PopKey(u16),
     PopBlur,
     DlNew(u64, engine::DlOp),
@@ -265,6 +293,11 @@ pub enum Ev {
     /// The zoom of a page changed without Gennium's buttons.
     Zoomed(u64),
     DlTick,
+    TorrentPick,
+    TorrentClipboard,
+    TorrentAddPath(PathBuf),
+    TorrentAddMagnet(String),
+    TorrentLink(String),
     /// The side tab bar should widen or shrink.
     SideTick,
     /// The mouse's "back" side button was pressed over a web page, at this point.
@@ -299,6 +332,8 @@ pub enum Ev {
     LoadFolder,
     FolderPicked(PathBuf),
     DownloadDir(PathBuf),
+    /// Action chosen from the downloads history clear menu: list, files, or folder.
+    DlClear(u8),
     /// Right-click in the address box, and the choices there.
     EditMenu,
     EditDo(u32),
@@ -330,6 +365,9 @@ pub enum Ev {
     MediaGo(crate::media::MediaItem, String, bool),
     /// The same, into a folder the user just chose.
     MediaTo(crate::media::MediaItem, String, bool, PathBuf),
+    YtResolve(String),
+    LbMsg,
+    ToolsInstall,
 }
 
 /// Memory of one process: Gennium itself, or one of the web engine. `pages`: what it shows, as `View::place` numbers it.
@@ -422,6 +460,7 @@ pub enum Modal {
     LoadCrx,
     LoadFolder,
     DownloadDir,
+    AskYtTools(String),
     SaveAs(Save),
     LoadMenu,
     ToolMenu,
@@ -432,19 +471,29 @@ pub enum Modal {
     ConfirmQuit,
     ConfirmClearHistory,
     ConfirmClearData,
+    DownloadsClearMenu,
+    TorrentAddMenu,
+    TorrentFile,
+    TabLayoutMenu,
     Private,
     Destroy,
 }
 
 /// Control number of the bookmark search box.
 pub const SEEK_ID: i32 = 2;
+pub const ARC_NAME_ID: i32 = 4;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Hit {
+    Arc(ui::arc::Action),
     Tab(u64), TabClose(u64), TabAudio(u64), NewTab, Side, Back, Forward, Reload, Home, Star, Reader, Translate, Media, Menu, Omni, Lock, Tool(u8),
     Mark(usize), Folder(usize), MoreMarks(usize), Wall, Row(usize), RowDel(usize), ClearHistory, AddMark, Seek, SeekClear, Bar,
     Close, Max, Min, Meter, Carbon, Burn, Shield, Nav(usize), Set(u8, u8), Group(u8),
-    Downloads, PickDns, Bare, Upgrade, NoNews, Dl(usize, u8), Ext(usize, u8), Shop(usize), Intro(u8),
+    Downloads, PickDns, Bare, Upgrade, NoNews, Dl(usize, u8), DlHistoryDelete(usize), DlHistoryRemove(usize), DlHistoryDeleteFile(usize), TorrentAdd, Ext(usize, u8), Shop(usize), Intro(u8),
+    DownloadsTab(u8), DownloadsCategory(u8), DownloadsView(bool), DownloadsClearSelect,
+    DownloadsCaptureToggle, DownloadsScan, DownloadsBulk, DownloadsClear,
+    DownloadsChoosePath, DownloadsHistory(bool), DownloadsResize, CaptureSelect(usize), CaptureDownload(usize),
+    YtSelect(usize), YtFetch, YtDownload(usize),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -481,6 +530,57 @@ impl Page {
     fn info(self) -> Option<&'static (Page, &'static str, &'static str)> {
         Self::INTERNAL.iter().find(|p| p.0 == self)
     }
+}
+
+fn suggest_template(base: &str) -> Option<&'static str> {
+    let host = store::host_of(base).to_ascii_lowercase();
+    if host.contains("search.brave.com") { Some("https://search.brave.com/api/suggest?q=%s") }
+    else if host.contains("duckduckgo.com") { Some("https://ac.duckduckgo.com/ac/?q=%s&type=list") }
+    else if host.contains("google.") { Some("https://suggestqueries.google.com/complete/search?client=firefox&q=%s") }
+    else if host.contains("bing.com") { Some("https://www.bing.com/osjson.aspx?query=%s") }
+    else if host.contains("ecosia.org") { Some("https://ac.ecosia.org/autocomplete?q=%s&type=list") }
+    else if host.contains("kagi.com") { Some("https://kagi.com/api/autosuggest?q=%s") }
+    else if host.contains("startpage.com") { Some("https://www.startpage.com/osuggestions?q=%s") }
+    else if host.contains("qwant.com") { Some("https://api.qwant.com/api/suggest/?q=%s&client=opensearch") }
+    else { None }
+}
+
+fn parse_search_suggestions(raw: &[u8]) -> Vec<String> {
+    fn collect(v: &serde_json::Value, out: &mut Vec<String>, depth: u8) {
+        if depth > 5 || out.len() >= 12 { return; }
+        match v {
+            serde_json::Value::String(s) if !s.trim().is_empty() => out.push(s.trim().to_string()),
+            serde_json::Value::Array(a) => {
+                // OpenSearch, Google, Bing, Brave, and Ecosia put suggestion strings in element two.
+                if a.len() > 1 && a[1].is_array() { collect(&a[1], out, depth + 1); }
+                else { for item in a { collect(item, out, depth + 1); if out.len() >= 12 { break; } } }
+            }
+            serde_json::Value::Object(o) => {
+                for key in ["phrase", "text", "query", "value", "name"] {
+                    if let Some(s) = o.get(key).and_then(serde_json::Value::as_str).filter(|s| !s.trim().is_empty()) {
+                        out.push(s.trim().to_string());
+                        return;
+                    }
+                }
+                for key in ["suggestions", "results", "items", "data"] {
+                    if let Some(items) = o.get(key) { collect(items, out, depth + 1); }
+                    if out.len() >= 12 { break; }
+                }
+            }
+            _ => {}
+        }
+    }
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(raw) else { return Vec::new() };
+    let mut out = Vec::new();
+    collect(&value, &mut out, 0);
+    let mut unique = Vec::new();
+    for text in out {
+        if !unique.iter().any(|old: &String| old.eq_ignore_ascii_case(&text)) {
+            unique.push(text);
+            if unique.len() == 7 { break; }
+        }
+    }
+    unique
 }
 
 struct Tab {
@@ -612,6 +712,18 @@ fn colors(theme: usize, dark: bool, black: bool) -> Colors {
 }
 /// Height of the notification card below the toolbar.
 const NOTICE: i32 = 66;
+/// Shared corner radius for the new-tab popup window and its painted outline.
+pub(super) const NEWTAB_RADIUS: i32 = 32;
+pub(super) const NEWTAB_INPUT_TOP: i32 = 12;
+pub(super) const NEWTAB_INPUT_HEIGHT: i32 = 52;
+pub(super) const NEWTAB_SIDE_INSET: i32 = 20;
+pub(super) const NEWTAB_LIST_TOP: i32 = 67;
+pub(super) const NEWTAB_ROW_HEIGHT: i32 = 48;
+pub(super) const NEWTAB_FOOTER_HEIGHT: i32 = 54;
+pub(super) const NEWTAB_ENGINE_ROW_HEIGHT: i32 = 32;
+const NEWTAB_ENGINE_VISIBLE: usize = 8;
+const NEWTAB_ENGINE_POPUP_WIDTH: i32 = 260;
+const NEWTAB_ENGINE_POPUP_PAD: i32 = 6;
 
 struct Fonts { ui: Font, semi: Font, title: Font, hello: Font, big: Font, bold: Font, small: Font, icon: Font, clock: Font, head: Font, tiny: Font }
 
@@ -641,8 +753,10 @@ pub type Long = i32;
 pub type Long = isize;
 
 pub struct App {
+    arc: ui::arc::State,
     hwnd: HWND,
     pub edit: HWND,
+    dialog_edit: HWND,
     popup: HWND,
     dir: PathBuf,
     private: bool,
@@ -652,6 +766,7 @@ pub struct App {
     mark_dir: String,
     /// Search box of the bookmark page, and the text in it.
     seek_box: HWND,
+    arc_name_edit: HWND,
     seek: String,
     /// The page the search words belong to.
     seek_page: Page,
@@ -704,6 +819,17 @@ pub struct App {
     typed: bool,
     shown_url: (u64, String),
     sugg: Vec<Bookmark>,
+    /// The centered address dialog opened by Ctrl+T, with an optional copied link.
+    newtab_dialog: bool,
+    newtab_clip: Option<String>,
+    newtab_visits: Vec<Bookmark>,
+    engine_popup: HWND,
+    engine_picker_open: bool,
+    engine_picker_scroll: usize,
+    engine_picker_sel: Option<usize>,
+    engine_picker_hover: Option<usize>,
+    suggest_request: u64,
+    suggest_generation: std::sync::Arc<std::sync::atomic::AtomicU64>,
     /// The last text typed in the address box, without the part Gennium added.
     last_typed: String,
     /// The completed text in the address box, and the address it opens.
@@ -723,6 +849,7 @@ pub struct App {
     minute: u16,
     content: RECT,
     menu: HWND,
+    menu_sub: HWND,
     pop: Option<ui::Pop>,
     pop_closed: Option<(u8, Instant)>,
     /// Where on the screen the next menu opens, when that is not at the mouse.
@@ -764,6 +891,25 @@ pub struct App {
     peek: bool,
     timers: (bool, bool),
     dls: Vec<dl::Dl>,
+    torrents: crate::torrent::Client,
+    downloads_sidebar: bool,
+    downloads_tab: u8,
+    yt_request: u64,
+    yt_url: String,
+    yt_status: String,
+    yt_notice: Option<String>,
+    yt_installing: bool,
+    yt_install_progress: Option<(f32, String)>,
+    yt_formats: Vec<crate::ytdlp::Format>,
+    downloads_category: [u8; 2],
+    downloads_grid: [bool; 2],
+    downloads_history: bool,
+    downloads_scroll: usize,
+    capture_enabled: [bool; 4],
+    capture_selected: HashSet<String>,
+    yt_selected: HashSet<String>,
+    media_silent: HashSet<u64>,
+    capture_status: String,
     intro: Option<intro::Intro>,
     /// The new version on offer, and whether its installer is being downloaded.
     news: Option<update::News>,
@@ -800,11 +946,51 @@ pub struct App {
     tr_rx: std::sync::mpsc::Receiver<(u64, String)>,
     media_tx: std::sync::mpsc::Sender<MediaReply>,
     media_rx: std::sync::mpsc::Receiver<MediaReply>,
+    lb_tx: std::sync::mpsc::Sender<LbMsg>,
+    lb_rx: std::sync::mpsc::Receiver<LbMsg>,
+    media_thumbs: HashMap<String, Option<Image>>,
+    suggest_tx: std::sync::mpsc::Sender<(u64, Vec<String>)>,
+    suggest_rx: std::sync::mpsc::Receiver<(u64, Vec<String>)>,
 }
 
 pub fn post(ev: Ev) {
     QUEUE.with_borrow_mut(|q| q.push_back(ev));
     let _ = unsafe { PostMessageW(Some(MAIN.get()), WM_DRAIN, WPARAM(0), LPARAM(0)) };
+}
+
+pub fn post_mouse_move(x: i32, y: i32, left: bool) {
+    let inserted = QUEUE.with_borrow_mut(|q| {
+        if let Some(Ev::MouseMove(px, py, pleft)) = q.back_mut() {
+            *px = x;
+            *py = y;
+            *pleft = left;
+            false
+        } else {
+            q.push_back(Ev::MouseMove(x, y, left));
+            true
+        }
+    });
+    if inserted {
+        let _ = unsafe { PostMessageW(Some(MAIN.get()), WM_DRAIN, WPARAM(0), LPARAM(0)) };
+    }
+}
+
+pub fn dispatch_if_idle(ev: Ev) {
+    let idle = APP.with(|slot| match slot.try_borrow_mut() {
+        Ok(app) => {
+            drop(app);
+            true
+        }
+        Err(_) => false,
+    });
+    if idle {
+        dispatch(ev);
+    } else {
+        match ev {
+            Ev::MouseMove(x, y, left) => post_mouse_move(x, y, left),
+            ev => post(ev),
+        }
+    }
 }
 
 /// DPI for the interface. The size is kept for `min_dpi`.
@@ -852,11 +1038,12 @@ pub fn key_to_cmd(vk: u16) -> Option<Cmd> {
 }
 
 impl App {
-    pub fn new(hwnd: HWND, edit: HWND, popup: HWND, menu: HWND, dir: PathBuf, private: bool, dpi: u32) -> Self {
-        let mut set: Settings = load(&dir, "pengaturan.json").unwrap_or_else(|| Settings { lang: lang::first(), ..Default::default() });
+    pub fn new(hwnd: HWND, edit: HWND, dialog_edit: HWND, popup: HWND, engine_popup: HWND, menu: HWND, menu_sub: HWND, dir: PathBuf, private: bool, dpi: u32) -> Self {
+        let mut set = ui::arc::profile_settings(&dir);
         set.sleep_secs = set.sleep_secs.clamp(5, 3600);
         set.burn_min = set.burn_min.clamp(1, 240);
         set.engine = set.engine.min(ENGINES.len() - 1);
+        set.downloads_w = set.downloads_w.clamp(280, 640);
         engine::ADBLOCK.set(set.adblock);
         let home = dir.clone();
         let blocker = Some(std::thread::spawn(move || crate::blocker::prepare(&home)));
@@ -864,6 +1051,7 @@ impl App {
         crate::climb::ON.set(set.https_first);
         engine::WARN.set(set.warn_sites);
         engine::ASK.set(set.ask_dl);
+        engine::TORRENT_LINKS.set(set.torrent_links);
         let marks = load(&dir, "bookmark.json").unwrap_or_else(|| {
             [("Wikipedia", "https://www.wikipedia.org/"), ("OpenStreetMap", "https://www.openstreetmap.org/"), ("Internet Archive", "https://archive.org/")]
                 .map(|(t, u)| Bookmark { url: u.into(), title: t.into(), ..Default::default() })
@@ -875,13 +1063,33 @@ impl App {
         let (ext_tx, ext_rx) = std::sync::mpsc::channel();
         let (tr_tx, tr_rx) = std::sync::mpsc::channel();
         let (media_tx, media_rx) = std::sync::mpsc::channel();
+        let (lb_tx, lb_rx) = std::sync::mpsc::channel();
+        let (suggest_tx, suggest_rx) = std::sync::mpsc::channel();
+        let torrents = crate::torrent::Client::new(hwnd, dir.clone(), private);
         let mut app = Self {
-            hwnd, edit, popup, private, set, marks,
+            hwnd, edit, dialog_edit, popup, private, set, marks,
             mark_dir: String::new(),
             seek_box: unsafe {
                 CreateWindowExW(
                     WINDOW_EX_STYLE(0), w!("EDIT"), None, WS_CHILD | WINDOW_STYLE(ES_AUTOHSCROLL as u32), 0, 0, 10, 10,
                     Some(hwnd), Some(HMENU(SEEK_ID as _)), Some(HINSTANCE(GetWindowLongPtrW(hwnd, GWLP_HINSTANCE) as _)), None,
+                )
+                .unwrap_or_default()
+            },
+            arc_name_edit: unsafe {
+                CreateWindowExW(
+                    WINDOW_EX_STYLE(0),
+                    w!("EDIT"),
+                    None,
+                    WS_CHILD | WINDOW_STYLE(ES_AUTOHSCROLL as u32),
+                    0,
+                    0,
+                    10,
+                    10,
+                    Some(hwnd),
+                    Some(HMENU(ARC_NAME_ID as _)),
+                    Some(HINSTANCE(GetWindowLongPtrW(hwnd, GWLP_HINSTANCE) as _)),
+                    None,
                 )
                 .unwrap_or_default()
             },
@@ -898,6 +1106,7 @@ impl App {
             dir,
             history_dirty: false,
             saved_session: String::new(),
+            arc: Default::default(),
             save_warned: false,
             env: None,
             env_creating: false,
@@ -927,6 +1136,16 @@ impl App {
             typed: false,
             shown_url: (0, "\0".into()),
             sugg: vec![],
+            newtab_dialog: false,
+            newtab_clip: None,
+            newtab_visits: Vec::new(),
+            engine_popup,
+            engine_picker_open: false,
+            engine_picker_scroll: 0,
+            engine_picker_sel: None,
+            engine_picker_hover: None,
+            suggest_request: 0,
+            suggest_generation: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
             last_typed: String::new(),
             fill: None,
             search_for: None,
@@ -942,6 +1161,7 @@ impl App {
             minute: 99,
             content: RECT::default(),
             menu,
+            menu_sub,
             pop: None,
             pop_closed: None, menu_at: None, note_asked: Vec::new(),
             anim: HashMap::new(),
@@ -968,6 +1188,25 @@ impl App {
             peek: false,
             timers: (false, false),
             dls: vec![],
+            torrents,
+            downloads_sidebar: false,
+            downloads_tab: 0,
+            yt_request: 0,
+            yt_url: String::new(),
+            yt_status: String::new(),
+            yt_notice: None,
+            yt_installing: false,
+            yt_install_progress: None,
+            yt_formats: Vec::new(),
+            downloads_category: [1, 1],
+            downloads_grid: [false, false],
+            downloads_history: false,
+            downloads_scroll: 0,
+            capture_enabled: [true; 4],
+            capture_selected: HashSet::new(),
+            yt_selected: HashSet::new(),
+            media_silent: HashSet::new(),
+            capture_status: String::new(),
             intro: None,
             news: None,
             fetching: false,
@@ -987,6 +1226,11 @@ impl App {
             tr_rx,
             media_tx,
             media_rx,
+            lb_tx,
+            lb_rx,
+            media_thumbs: HashMap::new(),
+            suggest_tx,
+            suggest_rx,
         };
         lang::set(app.set.lang);
         keys::set(&app.set.keys);
@@ -994,6 +1238,13 @@ impl App {
         app.load_dls();
         app.load_exts();
         app.load_icons();
+        let (tx, hwnd_raw) = (app.lb_tx.clone(), app.hwnd.0 as isize);
+        std::thread::spawn(move || {
+            if let Some(msg) = crate::ytdlp::check_and_auto_update() {
+                let _ = tx.send(LbMsg::Updated(msg));
+                let _ = unsafe { PostMessageW(Some(HWND(hwnd_raw as _)), WM_LB, WPARAM(0), LPARAM(0)) };
+            }
+        });
         app.mem = engine::memory_report(None);
         app.set_edit_font();
         app.apply_mode();
@@ -1001,15 +1252,24 @@ impl App {
     }
 
     pub fn start(&mut self, url: Option<String>) {
-        let sess = if self.private || !self.set.restore { None } else { load::<Session>(&self.dir, "sesi.json") };
+        let sess = if self.private || !(self.set.restore || self.set.arc.enabled) { None } else { load::<Session>(&self.dir, "sesi.json") };
         if let Some(s) = sess {
-            for t in &s.tabs {
+            let mut slots = HashMap::new();
+            for (slot, t) in s.tabs.iter().enumerate() {
+                if !self.set.restore && !t.pinned { continue; }
                 let i = self.add_tab(&t.url, &t.title);
+                slots.insert(slot as u64, self.tabs[i].id);
                 self.tabs[i].pinned = t.pinned;
                 self.tabs[i].group = t.group;
             }
+            self.arc.restore(s.arc_nodes, &slots);
             self.groups = s.groups;
-            self.active = s.active.min(self.tabs.len().saturating_sub(1));
+            if self.set.restore {
+                self.active = s.active.min(self.tabs.len().saturating_sub(1));
+            } else if url.is_none() && !self.tabs.is_empty() {
+                // Keep Arc pins dormant when startup restoration is disabled.
+                self.active = self.add_tab(own!("home"), "");
+            }
         }
         if let Some(u) = url {
             self.add_tab(&store::resolve(&u, self.set.search_base()), "");
@@ -1030,6 +1290,10 @@ impl App {
     #[cfg(not(windows))]
     pub fn seek_box(&self) -> HWND {
         self.seek_box
+    }
+    #[cfg(windows)]
+    pub fn arc_name_edit(&self) -> HWND {
+        self.arc_name_edit
     }
     /// The web page in front, when there is one.
     #[cfg(not(windows))]
@@ -1075,9 +1339,13 @@ impl App {
             self.sync_translate_cfg();
             crate::frame_mode(self.hwnd, self.dark, self.col().bar);
             crate::menu_mode(self.dark);
-            for e in [self.edit, self.seek_box] {
+            for e in [self.edit, self.dialog_edit, self.seek_box, self.arc_name_edit] {
                 let _ = SetWindowTheme(e, if self.dark { w!("DarkMode_Explorer") } else { w!("Explorer") }, None);
                 let _ = InvalidateRect(Some(e), None, true);
+            }
+            if self.newtab_dialog {
+                let _ = InvalidateRect(Some(self.popup), None, false);
+                if self.engine_picker_open { let _ = InvalidateRect(Some(self.engine_popup), None, false); }
             }
         }
     }
@@ -1108,6 +1376,13 @@ impl App {
         if self.full() || y >= self.s(if self.set.side_tabs { 48 } else { 40 }) - self.trim() {
             return 0;
         }
+        if self.set.arc.enabled && self.intro.is_none() {
+            return match self.find(x,y) {
+                Some(Hit::Arc(ui::arc::Action::Background)) => 1,
+                Some(_) => 3,
+                None => 0,
+            };
+        }
         match self.find(x, y) {
             None => 1,
             Some(Hit::Max) => 2,
@@ -1117,7 +1392,9 @@ impl App {
     fn set_edit_font(&self) {
         unsafe {
             SendMessageW(self.edit, WM_SETFONT, Some(WPARAM(self.fonts.bold.0 .0 as usize)), Some(LPARAM(1)));
+            SendMessageW(self.dialog_edit, WM_SETFONT, Some(WPARAM(self.fonts.bold.0 .0 as usize)), Some(LPARAM(1)));
             SendMessageW(self.seek_box, WM_SETFONT, Some(WPARAM(self.fonts.bold.0 .0 as usize)), Some(LPARAM(1)));
+            SendMessageW(self.arc_name_edit, WM_SETFONT, Some(WPARAM(self.fonts.semi.0 .0 as usize)), Some(LPARAM(1)));
         }
     }
     fn index(&self, id: u64) -> Option<usize> {
@@ -1181,10 +1458,14 @@ impl App {
     }
     /// Height of the tab bar and toolbar, without the bookmarks bar.
     fn base_h(&self) -> i32 {
+        if self.set.arc.enabled { return 0; }
         self.tool_y() + self.s(if self.set.compact { 38 } else { 41 })
     }
     /// Width of the side tab bar. In narrow windows only its icons.
     fn side_w(&self, w: i32) -> i32 {
+        if self.set.arc.enabled {
+            return if self.set.arc.hidden { 0 } else { self.arc_width(w) };
+        }
         match self.set.side_tabs && !self.bar_hidden() {
             false => 0,
             true if self.set.side_shut => self.s(8),
@@ -1195,7 +1476,7 @@ impl App {
 
     /// The side tabs widen under the cursor: from a strip, or from their icons.
     fn side_grows(&self) -> bool {
-        self.set.side_tabs && (self.set.side_shut || self.set.side_slim)
+        !self.set.arc.enabled && self.set.side_tabs && (self.set.side_shut || self.set.side_slim)
     }
 
     /// Open or close the widened side tabs at once.
@@ -1207,6 +1488,7 @@ impl App {
     /// Switch between tabs on top and vertical tabs. The panel shows itself first and closes once the cursor moves
     /// elsewhere, so that it is clear where the tabs went.
     pub(super) fn side_turn(&mut self) {
+        self.set.arc.enabled = false;
         self.set.side_tabs = !self.set.side_tabs;
         self.set.side_shut = self.set.side_tabs && !self.set.side_slim;
         self.side_show(self.set.side_shut);
@@ -1227,6 +1509,7 @@ impl App {
         self.scroll = self.scroll * self.dpi / old.max(1); // the same rows stay in view
         self.fonts = Fonts::new(self.dpi);
         self.set_edit_font();
+        if self.newtab_dialog && !self.minimized { self.resize_newtab_dialog(); }
     }
 
     /// Give the page in tab `i` the zoom chosen earlier for its site.
@@ -1346,10 +1629,216 @@ impl App {
     }
 
     fn focus_url(&mut self) {
+        let edit = self.input_edit();
         unsafe {
-            let _ = SetFocus(Some(self.edit));
-            SendMessageW(self.edit, 0x00B1 /* EM_SETSEL */, Some(WPARAM(0)), Some(LPARAM(-1)));
+            let _ = SetFocus(Some(edit));
+            SendMessageW(edit, 0x00B1 /* EM_SETSEL */, Some(WPARAM(0)), Some(LPARAM(-1)));
         }
+    }
+
+    pub fn newtab_dialog_open(&self) -> bool { self.newtab_dialog }
+    pub fn newtab_dialog_edit(&self) -> HWND { self.dialog_edit }
+    pub fn engine_picker_window(&self) -> HWND { self.engine_popup }
+    pub fn engine_picker_is_open(&self) -> bool { self.engine_picker_open }
+    pub fn should_keep_newtab_on_deactivate(&self) -> bool {
+        self.newtab_dialog && (self.minimized || unsafe { IsIconic(self.hwnd).as_bool() })
+    }
+
+    pub fn engine_picker_row_at(&self, y: i32) -> Option<usize> {
+        let row_h = self.s(NEWTAB_ENGINE_ROW_HEIGHT).max(1);
+        let row = y.checked_sub(self.s(NEWTAB_ENGINE_POPUP_PAD))? / row_h;
+        if row < 0 || row as usize >= NEWTAB_ENGINE_VISIBLE { return None; }
+        let index = self.engine_picker_scroll + row as usize;
+        (index < self.newtab_engine_count()).then_some(index)
+    }
+
+    pub(super) fn newtab_visible_rows(&self, height: i32) -> usize {
+        let total = 1 + usize::from(self.newtab_clip.is_some()) + self.newtab_visits.len().min(3) + self.sugg.len().min(5);
+        let row_h = self.s(NEWTAB_ROW_HEIGHT).max(1);
+        let slots = ((height - self.s(NEWTAB_LIST_TOP + NEWTAB_FOOTER_HEIGHT + 14)) / row_h).max(1) as usize;
+        total.min(slots)
+    }
+
+    fn input_edit(&self) -> HWND {
+        if self.newtab_dialog { self.dialog_edit } else { self.edit }
+    }
+
+    pub(super) fn newtab_provider(&self) -> String {
+        self.set.own_search().and_then(|i| self.set.searches.get(i))
+            .map(|url| host_of(url).trim_start_matches("www.").to_string())
+            .unwrap_or_else(|| store::ENGINES.get(self.set.engine).map_or("Search", |e| e.0).to_string())
+    }
+
+    fn newtab_provider_width(&self) -> i32 {
+        self.s((self.newtab_provider().chars().count() as i32 * 7 + 58).clamp(100, 210))
+    }
+
+    fn start_search_suggest(&mut self, query: String) {
+        let id = self.suggest_generation.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        self.suggest_request = id;
+        let Some(template) = suggest_template(self.set.search_base()).map(str::to_string) else { return };
+        if query.trim().is_empty() { return; }
+        let (tx, generation, hwnd) = (self.suggest_tx.clone(), self.suggest_generation.clone(), self.hwnd.0 as isize);
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(180));
+            if generation.load(std::sync::atomic::Ordering::Relaxed) != id { return; }
+            let url = store::search(&query, &template);
+            let suggestions = crate::web::http_max("GET", &url, "Accept: application/json\r\n", &[], 100_000)
+                .map(|bytes| parse_search_suggestions(&bytes)).unwrap_or_default();
+            if generation.load(std::sync::atomic::Ordering::Relaxed) == id {
+                let _ = tx.send((id, suggestions));
+                let _ = unsafe { PostMessageW(Some(HWND(hwnd as _)), WM_SUGGEST, WPARAM(0), LPARAM(0)) };
+            }
+        });
+    }
+
+    fn open_newtab_dialog(&mut self) {
+        self.hide_suggest();
+        let clip = store::one_line(&crate::clip_text(self.hwnd));
+        self.newtab_clip = (clip.len() < 4096 && (clip.get(..8).is_some_and(|s| s.eq_ignore_ascii_case("https://")) || clip.get(..7).is_some_and(|s| s.eq_ignore_ascii_case("http://"))))
+            .then_some(clip);
+        self.newtab_dialog = true;
+        self.sugg.clear();
+        self.newtab_visits.clear();
+        self.engine_picker_open = false;
+        self.engine_picker_scroll = 0;
+        self.engine_picker_sel = None;
+        self.engine_picker_hover = None;
+        self.suggest_request = self.suggest_generation.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        self.sugg_sel = -1;
+        self.typed = true;
+        self.last_typed.clear();
+        self.fill = None;
+        self.set_edit("");
+
+        unsafe {
+            let _ = ShowWindow(self.engine_popup, SW_HIDE);
+            let _ = ShowWindow(self.edit, SW_HIDE);
+            let _ = SetWindowLongPtrW(self.popup, GWL_EXSTYLE, WS_EX_TOOLWINDOW.0 as _);
+            self.resize_newtab_dialog();
+            let cue = w!("Type Something...");
+            let _ = SendMessageW(self.dialog_edit, 0x1501, Some(WPARAM(1)), Some(LPARAM(cue.0 as isize)));
+            let _ = ShowWindow(self.popup, SW_SHOW);
+            let _ = SetForegroundWindow(self.popup);
+            let _ = ShowWindow(self.dialog_edit, SW_SHOW);
+            let _ = SetFocus(Some(self.dialog_edit));
+            let _ = SendMessageW(self.dialog_edit, 0x00B1, Some(WPARAM(0)), Some(LPARAM(0)));
+            let _ = InvalidateRect(Some(self.popup), None, false);
+        }
+    }
+
+    fn resize_newtab_dialog(&self) {
+        let mut client = RECT::default();
+        let mut origin = POINT::default();
+        unsafe {
+            let _ = GetClientRect(self.hwnd, &mut client);
+            let _ = ClientToScreen(self.hwnd, &mut origin);
+            let width = self.s(860).min((client.right - self.s(24)).max(self.s(220)));
+            let min_height = self.s(NEWTAB_LIST_TOP + NEWTAB_ROW_HEIGHT + NEWTAB_FOOTER_HEIGHT + 14).max(self.s(180));
+            let top = ((client.bottom - min_height) / 2).max(self.s(12));
+            let available_h = (client.bottom - self.s(12) - top).max(min_height);
+            let rows = self.newtab_visible_rows(available_h) as i32;
+            let wanted_h = self.s(NEWTAB_LIST_TOP + rows * NEWTAB_ROW_HEIGHT + NEWTAB_FOOTER_HEIGHT + 14).max(min_height);
+            let height = wanted_h.min(available_h);
+            let x = origin.x + (client.right - width) / 2;
+            let y = origin.y + top;
+            let _ = SetWindowPos(self.popup, Some(HWND_TOP), x, y, width, height, SWP_SHOWWINDOW | SWP_FRAMECHANGED | SWP_NOACTIVATE);
+            let input_x = self.s(NEWTAB_SIDE_INSET + 48);
+            let badge_left = width - self.s(NEWTAB_SIDE_INSET + 8) - self.newtab_provider_width();
+            let input_right = badge_left - self.s(12);
+            let input_w = (input_right - input_x).max(self.s(48));
+            let input_y = NEWTAB_INPUT_TOP + (NEWTAB_INPUT_HEIGHT - 24) / 2;
+            let _ = SetWindowPos(self.dialog_edit, None, input_x, self.s(input_y), input_w, self.s(24), SWP_NOZORDER | SWP_SHOWWINDOW | SWP_FRAMECHANGED);
+            let region = CreateRoundRectRgn(0, 0, width, height, self.s(NEWTAB_RADIUS * 2), self.s(NEWTAB_RADIUS * 2));
+            if SetWindowRgn(self.popup, Some(region), true) == 0 {
+                let _ = DeleteObject(region.into());
+            }
+        }
+        if self.engine_picker_open { self.place_engine_picker(); }
+    }
+
+    fn place_engine_picker(&self) {
+        if !self.newtab_dialog || !self.engine_picker_open { return; }
+        let mut width = self.s(NEWTAB_ENGINE_POPUP_WIDTH);
+        let row_h = self.s(NEWTAB_ENGINE_ROW_HEIGHT);
+        let height = self.s(NEWTAB_ENGINE_POPUP_PAD * 2) + row_h * NEWTAB_ENGINE_VISIBLE as i32;
+        let mut client = RECT::default();
+        let mut origin = POINT::default();
+        let mut parent = RECT::default();
+        unsafe {
+            let _ = GetClientRect(self.popup, &mut client);
+            let _ = ClientToScreen(self.popup, &mut origin);
+            let _ = GetWindowRect(self.popup, &mut parent);
+            let mut monitor = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+            let work = if GetMonitorInfoW(MonitorFromWindow(self.popup, MONITOR_DEFAULTTONEAREST), &mut monitor).as_bool() {
+                monitor.rcWork
+            } else {
+                RECT { left: 0, top: 0, right: GetSystemMetrics(SM_CXSCREEN), bottom: GetSystemMetrics(SM_CYSCREEN) }
+            };
+
+            let gap = self.s(4);
+            let side_right = work.right - parent.right - gap;
+            let side_left = parent.left - work.left - gap;
+            let side_space = side_right.max(side_left);
+            if side_space >= self.s(170) { width = width.min(side_space); }
+            let right_x = parent.right + gap;
+            let left_x = parent.left - width - gap;
+            let above_y = parent.top - height - gap;
+            let below_y = parent.bottom + gap;
+            let (mut x, mut y) = if right_x + width <= work.right {
+                (right_x, origin.y + self.s(NEWTAB_INPUT_TOP + 8))
+            } else if left_x >= work.left {
+                (left_x, origin.y + self.s(NEWTAB_INPUT_TOP + 8))
+            } else if below_y + height <= work.bottom {
+                (origin.x + client.right - width, below_y)
+            } else if above_y >= work.top {
+                (origin.x + client.right - width, above_y)
+            } else {
+                let right_space = work.right - parent.right;
+                let left_space = parent.left - work.left;
+                let side_x = if right_space >= left_space { right_x } else { left_x };
+                (side_x, origin.y + self.s(NEWTAB_INPUT_TOP + 8))
+            };
+            x = x.clamp(work.left, (work.right - width).max(work.left));
+            y = y.clamp(work.top, (work.bottom - height).max(work.top));
+
+            let _ = SetWindowPos(self.engine_popup, Some(HWND_TOP), x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED);
+            let region = CreateRoundRectRgn(0, 0, width, height, self.s(16), self.s(16));
+            if SetWindowRgn(self.engine_popup, Some(region), true) == 0 {
+                let _ = DeleteObject(region.into());
+            }
+            let _ = InvalidateRect(Some(self.engine_popup), None, false);
+        }
+    }
+
+    fn close_newtab_dialog(&mut self, restore_focus: bool) {
+        if !self.newtab_dialog { return; }
+        self.newtab_dialog = false;
+        self.newtab_clip = None;
+        self.newtab_visits.clear();
+        self.engine_picker_open = false;
+        self.engine_picker_scroll = 0;
+        self.engine_picker_sel = None;
+        self.engine_picker_hover = None;
+        self.sugg.clear();
+        self.suggest_request = self.suggest_generation.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        self.sugg_sel = -1;
+        self.fill = None;
+        self.typed = false;
+        unsafe {
+            let _ = ShowWindow(self.engine_popup, SW_HIDE);
+            let cue = w!("");
+            let _ = SendMessageW(self.dialog_edit, 0x1501, Some(WPARAM(1)), Some(LPARAM(cue.0 as isize)));
+            let _ = ShowWindow(self.dialog_edit, SW_HIDE);
+            let _ = SetWindowLongPtrW(self.popup, GWL_EXSTYLE, (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW).0 as _);
+            let _ = SetWindowPos(self.popup, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            let _ = ShowWindow(self.popup, SW_HIDE);
+        }
+        let address = self.current_address();
+        let display = self.address_display(&address);
+        self.set_edit(&display);
+        self.sync();
+        if restore_focus { self.focus_content(); }
     }
 
     fn ensure_view(&mut self, i: usize) {
@@ -1667,9 +2156,15 @@ impl App {
             self.modals.push(Modal::ConfirmClose(self.tabs[i].id));
             return;
         }
+        let was_active = i == self.active;
         if self.tabs.len() == 1 {
-            self.quit();
-            return;
+            if self.set.arc.enabled && self.tabs[i].page != Page::Home {
+                // Arc keeps a Home tab available when the last live tab is closed.
+                self.open_new(own!("home"));
+            } else {
+                self.quit();
+                return;
+            }
         }
         self.dl_guard(Some(self.tabs[i].id));
         let t = self.tabs.remove(i);
@@ -1681,10 +2176,37 @@ impl App {
         }
         drop(t);
         if i == self.active {
-            self.active = i.min(self.tabs.len() - 1);
-            self.activate(self.active);
+            if self.set.arc.enabled {
+                let recent = self.tabs.iter().enumerate()
+                    .filter(|(_, t)| !t.sleeps())
+                    .max_by_key(|(_, t)| t.seen)
+                    .map(|(j, _)| j);
+                if let Some(j) = recent {
+                    self.active = j;
+                    self.activate(j);
+                } else {
+                    self.active = self.active.min(self.tabs.len() - 1);
+                    self.open_new(own!("home"));
+                }
+            } else {
+                self.active = i.min(self.tabs.len() - 1);
+                self.activate(self.active);
+            }
         } else if i < self.active {
             self.active -= 1;
+        }
+        if was_active && self.set.arc.enabled && self.tabs[self.active].page == Page::Home {
+            self.arc_home_no_selection();
+        }
+    }
+
+    pub(super) fn arc_home_no_selection(&self) {
+        if self.set.arc.enabled && self.tabs[self.active].page == Page::Home {
+            let end = own!("home").encode_utf16().count();
+            unsafe {
+                let _ = SetFocus(Some(self.hwnd));
+                SendMessageW(self.edit, 0x00B1 /* EM_SETSEL */, Some(WPARAM(end)), Some(LPARAM(end as isize)));
+            }
         }
     }
 
@@ -1718,6 +2240,15 @@ impl App {
 
     /// Open the media menu once every answer is in, if the user is still on that tab.
     fn media_ready(&mut self, id: u64) {
+        let ready = self.index(id).is_none_or(|i| self.tabs[i].media_wait == 0);
+        if ready && self.media_silent.remove(&id) {
+            if self.tabs[self.active].id == id {
+                let category = self.downloads_category[0] as usize;
+                let count = self.tabs[self.active].media.iter().filter(|item| item.kind.sidebar_index() == category).count();
+                self.capture_status = if count == 0 { "No media found for this category.".into() } else { format!("Found {count} media item(s).") };
+            }
+            return;
+        }
         let t = &self.tabs[self.active];
         if t.id == id && t.media_wait == 0 && t.page == Page::Web {
             self.modals.push(if t.media.is_empty() {
@@ -1725,6 +2256,80 @@ impl App {
             } else {
                 Modal::MediaMenu
             });
+        }
+    }
+
+    fn scan_download_capture(&mut self) {
+        let category = self.downloads_category[0] as usize;
+        if !self.capture_enabled[category] {
+            self.capture_status = "Capture is paused for this category.".into();
+            return;
+        }
+        let tab = &mut self.tabs[self.active];
+        let Some(view) = tab.view.as_ref().filter(|_| tab.page == Page::Web && tab.url.starts_with("http")) else {
+            self.capture_status = "Open a web page to scan for media.".into();
+            return;
+        };
+        tab.media_wait = tab.media_wait.saturating_add(1);
+        self.media_silent.insert(tab.id);
+        self.capture_status = "Scanning this page for media…".into();
+        view.ask_media(tab.id);
+    }
+
+    fn download_capture_bulk(&mut self) {
+        let category = self.downloads_category[0] as usize;
+        let items: Vec<_> = self.tabs[self.active].media.iter()
+            .filter(|item| item.kind.sidebar_index() == category).cloned().collect();
+        let selected = items.iter().any(|item| self.capture_selected.contains(&item.canonical));
+        let targets: Vec<_> = items.into_iter()
+            .filter(|item| !selected || self.capture_selected.contains(&item.canonical)).collect();
+        for item in targets { self.handle(Ev::MediaDl(item)); }
+    }
+
+    fn download_ytdlp_bulk(&mut self) {
+        let category = self.downloads_category[1] as usize;
+        let url = self.yt_url.clone();
+        let items: Vec<_> = self.yt_formats.iter()
+            .filter(|item| item.category.sidebar_index() == category).cloned().collect();
+        let selected = items.iter().any(|item| self.yt_selected.contains(&ytdlp_key(&url, item)));
+        let targets: Vec<_> = items.into_iter()
+            .filter(|item| !selected || self.yt_selected.contains(&ytdlp_key(&url, item))).collect();
+        for item in targets { self.dl_ytdlp(item, url.clone()); }
+    }
+
+    fn toggle_capture_selection(&mut self, index: usize) {
+        if let Some(item) = self.tabs[self.active].media.get(index) {
+            let key = item.canonical.clone();
+            if !self.capture_selected.remove(&key) { self.capture_selected.insert(key); }
+        }
+    }
+
+    fn toggle_ytdlp_selection(&mut self, index: usize) {
+        let url = self.yt_url.clone();
+        if let Some(item) = self.yt_formats.get(index) {
+            let key = ytdlp_key(&url, item);
+            if !self.yt_selected.remove(&key) { self.yt_selected.insert(key); }
+        }
+    }
+
+    fn clear_download_selection(&mut self) {
+        match self.downloads_tab {
+            0 => {
+                let category = self.downloads_category[0] as usize;
+                let keys: Vec<_> = self.tabs[self.active].media.iter()
+                    .filter(|item| item.kind.sidebar_index() == category)
+                    .map(|item| item.canonical.clone()).collect();
+                for key in keys { self.capture_selected.remove(&key); }
+            }
+            1 => {
+                let category = self.downloads_category[1] as usize;
+                let url = self.yt_url.clone();
+                let keys: Vec<_> = self.yt_formats.iter()
+                    .filter(|item| item.category.sidebar_index() == category)
+                    .map(|item| ytdlp_key(&url, item)).collect();
+                for key in keys { self.yt_selected.remove(&key); }
+            }
+            _ => {}
         }
     }
 
@@ -1828,6 +2433,7 @@ impl App {
         }
         // Meteor tabs are never written to disk.
         let s = Session {
+            arc_nodes: self.arc.snapshot(&self.tabs),
             tabs: self
                 .tabs
                 .iter()
@@ -1850,7 +2456,7 @@ impl App {
         }
     }
 
-    /// Fetch missing or outdated bookmark logos from their sites.
+    /// Fetch missing bookmark and search-engine logos from their first-party sites.
     pub(super) fn load_icons(&mut self) {
         if self.private {
             return;
@@ -1862,6 +2468,13 @@ impl App {
             if !self.icons_asked.contains(host) {
                 self.icons_asked.insert(host.to_string());
                 want.push(b.url.clone());
+            }
+        }
+        for url in store::ENGINES.iter().map(|(_, url)| *url).chain(self.set.searches.iter().map(String::as_str)) {
+            let host = host_of(url);
+            if !host.is_empty() && !self.icons_asked.contains(host) {
+                self.icons_asked.insert(host.to_string());
+                want.push(url.to_string());
             }
         }
         if want.is_empty() {
@@ -1921,6 +2534,19 @@ impl App {
     fn handle(&mut self, ev: Ev) {
         let mut paint = true;
         match ev {
+            Ev::Arc(a) => self.arc_action(a),
+            Ev::UseArcStyle => {
+                self.enable_arc_style();
+                self.save_settings();
+                self.sync();
+            }
+            Ev::TabLayout(side_tabs) => {
+                self.set.arc.enabled = false;
+                self.set.side_tabs = side_tabs;
+                self.side_show(false);
+                self.save_settings();
+                self.sync();
+            }
             Ev::EnvReady(Ok(env)) => {
                 self.env_creating = false;
                 self.env = Some(env);
@@ -2377,6 +3003,16 @@ impl App {
             Ev::SwitchProfile(name) => self.switch_profile(&name),
             Ev::NewProfile => self.open_new_profile(),
             Ev::OpenMark(u) => self.navigate(&u),
+            Ev::OpenNew(u) => {
+                if self.set.torrent_links && crate::torrent::is_link(&u) {
+                    let input = if u.trim_start().get(..7).is_some_and(|s| s.eq_ignore_ascii_case("magnet:")) { crate::torrent::Input::Magnet(u) } else { crate::torrent::Input::Url(u) };
+                    self.add_torrent(input);
+                } else {
+                    // Match the regular new-tab path exactly, then load the requested address in that tab.
+                    let i = self.add_tab(&u, "");
+                    self.activate(i);
+                }
+            }
             Ev::MarkDir(f) => {
                 self.mark_dir = f;
                 self.clear_seek();
@@ -2454,8 +3090,13 @@ impl App {
             },
             Ev::Cmd(c) => self.command(c),
             Ev::Go(t) => {
-                let u = store::resolve(&t, self.set.search_base());
-                self.open_new(&u);
+                if self.set.torrent_links && crate::torrent::is_link(&t) {
+                    let input = if t.trim_start().get(..7).is_some_and(|s| s.eq_ignore_ascii_case("magnet:")) { crate::torrent::Input::Magnet(t) } else { crate::torrent::Input::Url(t) };
+                    self.add_torrent(input);
+                } else {
+                    let u = store::resolve(&t, self.set.search_base());
+                    self.open_new(&u);
+                }
             }
             Ev::Size(min) => {
                 self.minimized = min;
@@ -2463,7 +3104,23 @@ impl App {
                     self.close_pop();
                 }
                 self.cur().seen = Instant::now();
-                self.hide_suggest();
+                if self.newtab_dialog {
+                    if min {
+                        unsafe {
+                            let _ = ShowWindow(self.engine_popup, SW_HIDE);
+                            let _ = ShowWindow(self.popup, SW_HIDE);
+                        }
+                    } else {
+                        self.resize_newtab_dialog();
+                        unsafe {
+                            let _ = ShowWindow(self.popup, SW_SHOW);
+                            let _ = ShowWindow(self.dialog_edit, SW_SHOW);
+                            let _ = SetFocus(Some(self.dialog_edit));
+                        }
+                    }
+                } else {
+                    self.hide_suggest();
+                }
                 // The window was minimized: nothing is visible, so put the tabs to sleep at once and release their
                 // memory, which keeps Gennium light while working in other applications. sync() first so that the
                 // view is hidden (required by TrySuspend), only then suspend.
@@ -2475,7 +3132,11 @@ impl App {
                 }
             }
             Ev::Moved => {
-                self.hide_suggest();
+                if self.newtab_dialog {
+                    if !self.minimized { self.resize_newtab_dialog(); }
+                } else {
+                    self.hide_suggest();
+                }
                 if let Some(v) = &self.cur().view {
                     v.moved();
                 }
@@ -2513,12 +3174,63 @@ impl App {
                     unsafe { ReleaseDC(Some(self.hwnd), dc) };
                 }
             }
-            Ev::MouseDown(x, y, b) => self.mouse_down(x, y, b),
-            Ev::MouseUp(x, y) => self.mouse_up(x, y),
+            Ev::MouseDown(x, y, b) => {
+                let overlay = self.arc_overlay_contains(x, y);
+                self.mouse_down(x, y, b);
+                if overlay && self.set.arc.hidden {
+                    self.arc_overlay_invalidate();
+                    paint = false;
+                }
+            }
+            Ev::MouseUp(x, y) => {
+                let overlay = self.arc_overlay_contains(x, y);
+                self.mouse_up(x, y);
+                if overlay && self.set.arc.hidden {
+                    self.arc_overlay_invalidate();
+                    paint = false;
+                }
+            }
             Ev::MouseMove(x, y, left) => paint = self.mouse_move(x, y, left),
             Ev::MouseLeave => {
                 self.side_hover(false);
-                paint = self.hover.take().is_some();
+                let old = self.hover.take();
+                if self.set.arc.hidden
+                    && matches!(
+                        old,
+                        Some(
+                            Hit::Arc(_)
+                                | Hit::Menu
+                                | Hit::Omni
+                                | Hit::Lock
+                                | Hit::Tool(_)
+                                | Hit::Back
+                                | Hit::Forward
+                                | Hit::Reload
+                                | Hit::NewTab
+                                | Hit::Star
+                                | Hit::Translate
+                                | Hit::Media
+                        )
+                    )
+                {
+                    self.arc_overlay_invalidate();
+                    paint = false;
+                } else {
+                    paint = old.is_some();
+                }
+            }
+            Ev::ArcRenameCommit => {
+                #[cfg(windows)]
+                self.arc_inline_finish(true);
+            }
+            Ev::ArcRenameCancel => {
+                #[cfg(windows)]
+                self.arc_inline_finish(false);
+            }
+            Ev::ArcRenameTyping => {
+                #[cfg(windows)]
+                self.arc_inline_typed();
+                paint = false;
             }
             Ev::Pip(id, on, off) => {
                 if let Some(i) = self.index(id) {
@@ -2582,6 +3294,17 @@ impl App {
                 }
                 paint = false;
             }
+            Ev::SuggestMsg => {
+                while let Ok((id, results)) = self.suggest_rx.try_recv() {
+                    if self.newtab_dialog && id == self.suggest_request {
+                        self.sugg = results.into_iter().take(7).map(|text| Bookmark {
+                            url: store::search(&text, self.set.search_base()), title: text, ..Default::default()
+                        }).take(5).collect();
+                        self.resize_newtab_dialog();
+                        let _ = unsafe { InvalidateRect(Some(self.popup), None, false) };
+                    }
+                }
+            }
             Ev::TrPage => {
                 let t = &mut self.tabs[self.active];
                 match &t.view {
@@ -2621,9 +3344,37 @@ impl App {
                     v.download_dir(&self.set.downloads); // applies to every tab
                 }
             }
+            Ev::TorrentPick => self.modals.push(Modal::TorrentFile),
+            Ev::TorrentClipboard => {
+                let link = store::one_line(&crate::clip_text(self.hwnd));
+                self.handle(Ev::TorrentAddMagnet(link));
+            }
+            Ev::TorrentAddMagnet(link) => {
+                if link.trim_start().to_ascii_lowercase().starts_with("magnet:") {
+                    self.add_torrent(crate::torrent::Input::Magnet(link));
+                } else {
+                    self.modals.push(Modal::Msg("Clipboard does not contain a magnet link.".into()));
+                }
+            }
+            Ev::TorrentAddPath(path) => self.add_torrent(crate::torrent::Input::File(path)),
+            Ev::TorrentLink(url) => {
+                let input = if url.trim_start().get(..7).is_some_and(|s| s.eq_ignore_ascii_case("magnet:")) { crate::torrent::Input::Magnet(url) } else { crate::torrent::Input::Url(url) };
+                self.add_torrent(input);
+            }
+            Ev::DlClear(action) => self.dl_clear_action(action),
             Ev::CrxPicked(path) => self.open_crx(path),
-            Ev::Wheel(d) if self.over_side() => self.side_scroll -= d * self.s(74) / 120,
-            Ev::Wheel(d) => self.scroll = (self.scroll - d * self.s(90) / 120).clamp(0, self.scroll_max),
+            Ev::WheelAt(d, x, y) if self.downloads_sidebar && self.download_panel_contains(x, y) => {
+                self.downloads_scroll = if d > 0 { self.downloads_scroll.saturating_sub(1) } else { self.downloads_scroll.saturating_add(1) };
+            }
+            Ev::WheelAt(d, x, y) if self.arc_contains(x, y) => {
+                self.arc_wheel(d);
+                if self.set.arc.hidden {
+                    self.arc_overlay_invalidate();
+                    paint = false;
+                }
+            }
+            Ev::WheelAt(d, x, y) if self.over_side_at(x, y) => self.side_scroll -= d * self.s(74) / 120,
+            Ev::WheelAt(d, _, _) => self.scroll = (self.scroll - d * self.s(90) / 120).clamp(0, self.scroll_max),
             Ev::Scroll(k) if self.cur().page != Page::Web => {
                 let page = (self.content.bottom - self.content.top - self.s(70)).max(self.s(60));
                 let to = match VIRTUAL_KEY(k) {
@@ -2666,6 +3417,27 @@ impl App {
             Ev::UrlTyped => {
                 self.typed = true;
                 let t = self.edit_text();
+                if self.newtab_dialog {
+                    self.sugg.clear();
+                    let q = t.trim().to_lowercase();
+                    self.newtab_visits = if q.is_empty() { Vec::new() } else {
+                        self.history.iter().rev()
+                            .filter(|v| v.url.to_lowercase().contains(&q) || v.title.to_lowercase().contains(&q))
+                            .fold(Vec::new(), |mut found, v| {
+                                if found.len() < 3 && !found.iter().any(|b: &Bookmark| b.url == v.url) {
+                                    found.push(Bookmark { url: v.url.clone(), title: v.title.clone(), ..Default::default() });
+                                }
+                                found
+                            })
+                    };
+                    self.fill = None;
+                    self.last_typed = t.clone();
+                    self.sugg_sel = -1;
+                    self.start_search_suggest(t);
+                    self.resize_newtab_dialog();
+                    let _ = unsafe { InvalidateRect(Some(self.popup), None, false) };
+                    return;
+                }
                 self.sugg = suggest(&t, &self.marks, &self.history, 7);
                 // Only after one more letter at the end: never while erasing, and not for pasted text.
                 let more = t.strip_prefix(self.last_typed.as_str()).is_some_and(|x| x.chars().count() == 1);
@@ -2674,30 +3446,56 @@ impl App {
                 if let Some((full, _)) = self.fill.clone() {
                     self.set_edit(&full);
                     // The added part is selected, so the next letter replaces it.
-                    let _ = unsafe { SendMessageW(self.edit, 0x00B1, Some(WPARAM(self.last_typed.len())), Some(LPARAM(full.len() as isize))) };
+                    let _ = unsafe { SendMessageW(self.input_edit(), 0x00B1, Some(WPARAM(self.last_typed.len())), Some(LPARAM(full.len() as isize))) };
                 }
                 self.sugg_sel = -1;
                 self.show_suggest();
                 paint = false;
             }
             Ev::UrlEnter => {
-                let t = self.edit_text();
+                if self.newtab_dialog {
+                    if self.engine_picker_open {
+                        if let Some(row) = self.engine_picker_sel {
+                            self.choose_newtab_engine(row);
+                            return;
+                        }
+                    }
+                    let selected = if self.sugg_sel >= 0 {
+                        self.newtab_row_url(self.sugg_sel as usize)
+                    } else { None };
+                    let text = self.edit_text();
+                    if let Some(url) = selected {
+                        self.open_newtab_result(&text, url);
+                    } else if !text.trim().is_empty() {
+                        self.open_newtab_result(&text, String::new());
+                    }
+                    return;
+                }
+                let selected = if self.newtab_dialog && self.sugg_sel >= 0 {
+                    let at = self.sugg_sel as usize;
+                    if self.newtab_clip.is_some() {
+                        if at == 0 { self.newtab_clip.clone() } else { self.sugg.get(at - 1).map(|b| b.url.clone()) }
+                    } else { self.sugg.get(at).map(|b| b.url.clone()) }
+                } else { None };
+                let t = selected.clone().unwrap_or_else(|| self.edit_text());
                 if !t.trim().is_empty() {
                     if !self.typed_dns(&t) {
-                        let u = self.filled().unwrap_or_else(|| store::undecided(&t, store::resolve(&t, self.set.search_base())));
+                        let u = selected.unwrap_or_else(|| self.filled().unwrap_or_else(|| store::undecided(&t, store::resolve(&t, self.set.search_base()))));
                         self.navigate(&u);
                     }
                 }
             }
             Ev::EditMenu => {
-                if unsafe { GetFocus() } != self.edit {
+                if unsafe { GetFocus() } != self.input_edit() {
                     self.focus_url();
                 }
                 self.modals.push(Modal::EditMenu);
             }
             Ev::MediaFound(id, item) => {
-                if let Some(i) = self.index(id) {
-                    crate::media::merge_item(&mut self.tabs[i].media, item);
+                if self.capture_enabled[item.kind.sidebar_index()] {
+                    if let Some(i) = self.index(id) {
+                        crate::media::merge_item(&mut self.tabs[i].media, item);
+                    }
                 }
             }
             Ev::MediaPage(id, v) => {
@@ -2706,6 +3504,7 @@ impl App {
                 t.media_wait = t.media_wait.saturating_sub(1);
                 let (title, ua, items) = crate::media::parse_page(&v);
                 let url = t.url.clone();
+                let items: Vec<_> = items.into_iter().filter(|item| self.capture_enabled[item.kind.sidebar_index()]).collect();
                 crate::media::enrich_from_dom(&mut t.media, if title.is_empty() { &t.title } else { &title }, &ua, &items, &url);
                 for m in t.media.iter_mut().filter(|m| m.kind == crate::media::Kind::Hls && !m.probed).take(4) {
                     let Some(v) = &t.view else { break };
@@ -2749,6 +3548,83 @@ impl App {
             Ev::MediaGo(item, cookie, keep) if self.set.ask_dl => self.modals.push(Modal::SaveAs(Save::Media(item, cookie, keep))),
             Ev::MediaGo(item, cookie, keep) => self.dl_media(item, cookie, keep, None),
             Ev::MediaTo(item, cookie, keep, dir) => self.dl_media(item, cookie, keep, Some(dir)),
+            Ev::YtResolve(url) => {
+                if !crate::ytdlp::is_ytdlp_installed() || !crate::ytdlp::is_ffmpeg_installed() {
+                    self.yt_status = "yt-dlp / FFmpeg not installed. Confirm the dialog to install them.".into();
+                    self.modals.push(Modal::AskYtTools(crate::ytdlp::missing_tools_message()));
+                    return;
+                }
+                self.yt_request = self.yt_request.wrapping_add(1);
+                let request = self.yt_request;
+                self.yt_url = url.clone();
+                self.yt_status = "Fetching available formats…".into();
+                self.yt_formats.clear();
+                self.yt_selected.clear();
+                let (tx, hwnd_raw) = (self.lb_tx.clone(), self.hwnd.0 as isize);
+                std::thread::spawn(move || {
+                    let res = crate::ytdlp::resolve(&url);
+                    let _ = tx.send(LbMsg::Resolved(request, url, res));
+                    let _ = unsafe { PostMessageW(Some(HWND(hwnd_raw as _)), WM_LB, WPARAM(0), LPARAM(0)) };
+                });
+            }
+            Ev::ToolsInstall => {
+                if self.yt_installing { return; }
+                self.yt_installing = true;
+                self.yt_install_progress = Some((0.05, "Preparing runtime download…".into()));
+                self.yt_status = "Installing yt-dlp & FFmpeg…".into();
+                let (tx, hwnd_raw) = (self.lb_tx.clone(), self.hwnd.0 as isize);
+                std::thread::spawn(move || {
+                    let tx_p = tx.clone();
+                    let res = crate::ytdlp::install_missing_tools_progress(move |pct, label| {
+                        let _ = tx_p.send(LbMsg::InstallProgress(pct, label));
+                        let _ = unsafe { PostMessageW(Some(HWND(hwnd_raw as _)), WM_LB, WPARAM(0), LPARAM(0)) };
+                    });
+                    let _ = tx.send(LbMsg::Installed(res));
+                    let _ = unsafe { PostMessageW(Some(HWND(hwnd_raw as _)), WM_LB, WPARAM(0), LPARAM(0)) };
+                });
+            }
+            Ev::LbMsg => {
+                while let Ok(msg) = self.lb_rx.try_recv() {
+                    match msg {
+                        LbMsg::Resolved(request, url, result) if request == self.yt_request => {
+                            self.yt_url = url;
+                            match result {
+                                Ok(formats) => { self.yt_status = format!("{} formats found", formats.len()); self.yt_formats = formats; }
+                                Err(error) => { self.yt_status = error; self.yt_formats.clear(); }
+                            }
+                        }
+                        LbMsg::Resolved(..) => {}
+                        LbMsg::InstallProgress(pct, label) => {
+                            self.yt_install_progress = Some((pct.clamp(0.0, 1.0), label));
+                        }
+                        LbMsg::Installed(result) => {
+                            self.yt_installing = false;
+                            self.yt_install_progress = None;
+                            match result {
+                                Ok(msg) => {
+                                    self.yt_status = format!("{msg}. Fetching formats…");
+                                    let url = self.tabs[self.active].url.clone();
+                                    if url.starts_with("http://") || url.starts_with("https://") {
+                                        self.handle(Ev::YtResolve(url));
+                                    }
+                                }
+                                Err(err) => {
+                                    self.yt_status = format!("Install failed: {err}");
+                                    self.modals.push(Modal::Msg(format!("Failed to install yt-dlp / FFmpeg:\n\n{err}")));
+                                }
+                            }
+                        }
+                        LbMsg::Updated(msg) => {
+                            self.yt_notice = Some(msg.clone());
+                            self.modals.push(Modal::Msg(msg));
+                        }
+                        LbMsg::Thumb(url, bytes) => {
+                            let img = bytes.and_then(|b| Image::from_bytes(&b));
+                            self.media_thumbs.insert(url, img);
+                        }
+                    }
+                }
+            }
             Ev::Tool(i) => {
                 self.set.tools = if i == ui::TOOL_RESET { store::TOOLS_DEFAULT } else { self.set.tools ^ 1 << i };
                 if self.tool(ui::CARBON) {
@@ -2769,10 +3645,11 @@ impl App {
                 self.save_settings();
             }
             Ev::EditDo(m) => unsafe {
-                let _ = SetFocus(Some(self.edit));
+                let edit = self.input_edit();
+                let _ = SetFocus(Some(edit));
                 // Sent through the queue: the box answers with EN_CHANGE, which needs this App.
                 let all = m == 0x00B1; // EM_SETSEL
-                let _ = PostMessageW(Some(self.edit), m, WPARAM(0), LPARAM(if all { -1 } else { 0 }));
+                let _ = PostMessageW(Some(self.input_edit()), m, WPARAM(0), LPARAM(if all { -1 } else { 0 }));
             },
             Ev::PasteGo => {
                 let t = store::one_line(&crate::clip_text(self.hwnd));
@@ -2787,6 +3664,17 @@ impl App {
                 paint = false;
             }
             Ev::UrlEsc => {
+                if self.newtab_dialog {
+                    if self.engine_picker_open {
+                        self.engine_picker_open = false;
+                        self.engine_picker_sel = None;
+                        self.engine_picker_hover = None;
+                        let _ = unsafe { ShowWindow(self.engine_popup, SW_HIDE) };
+                        return;
+                    }
+                    self.close_newtab_dialog(true);
+                    return;
+                }
                 self.unfill();
                 if self.sugg.is_empty() {
                     self.typed = false;
@@ -2799,19 +3687,54 @@ impl App {
                 self.hide_suggest();
             }
             Ev::UrlArrow(d) => {
-                if !self.sugg.is_empty() {
-                    let n = self.sugg.len() as i32;
-                    self.sugg_sel = if self.sugg_sel < 0 && d < 0 { n - 1 } else { (self.sugg_sel + d).rem_euclid(n) };
-                    let u = self.sugg[self.sugg_sel as usize].url.clone();
-                    self.set_edit(&u);
-                    unsafe {
-                        SendMessageW(self.edit, 0x00B1, Some(WPARAM(u.len())), Some(LPARAM(u.len() as isize)));
-                        let _ = InvalidateRect(Some(self.popup), None, false);
+                if self.newtab_dialog && self.engine_picker_open {
+                    let count = self.newtab_engine_count();
+                    if count > 0 {
+                        let base = self.engine_picker_sel.unwrap_or_else(|| self.active_newtab_engine());
+                        let next = (base as i32 + d).rem_euclid(count as i32) as usize;
+                        self.engine_picker_sel = Some(next);
+                        if next < self.engine_picker_scroll {
+                            self.engine_picker_scroll = next;
+                        } else if next >= self.engine_picker_scroll + NEWTAB_ENGINE_VISIBLE {
+                            self.engine_picker_scroll = next + 1 - NEWTAB_ENGINE_VISIBLE;
+                        }
+                        self.place_engine_picker();
+                    }
+                } else {
+                    let count = if self.newtab_dialog { self.newtab_row_count() } else { self.sugg.len() as i32 };
+                    if count > 0 {
+                        let n = count;
+                        self.sugg_sel = if self.sugg_sel < 0 && d < 0 { n - 1 } else { (self.sugg_sel + d).rem_euclid(n) };
+                        if self.newtab_dialog {
+                            if let Some(u) = self.newtab_row_url(self.sugg_sel as usize) {
+                                self.set_edit(&u);
+                                unsafe { SendMessageW(self.input_edit(), 0x00B1, Some(WPARAM(u.len())), Some(LPARAM(u.len() as isize))); }
+                            }
+                            unsafe { let _ = InvalidateRect(Some(self.popup), None, false); }
+                        } else {
+                            let u = self.sugg[self.sugg_sel as usize].url.clone();
+                            self.set_edit(&u);
+                            unsafe { SendMessageW(self.input_edit(), 0x00B1, Some(WPARAM(u.len())), Some(LPARAM(u.len() as isize))); }
+                        }
                     }
                 }
                 paint = false;
             }
-            Ev::UrlBlur => self.hide_suggest(),
+            Ev::UrlFocus => {
+                let full = self.current_address();
+                if !self.typed && !full.is_empty() {
+                    self.set_edit(&full);
+                    unsafe { SendMessageW(self.input_edit(), 0x00B1 /* EM_SETSEL */, Some(WPARAM(0)), Some(LPARAM(-1))) };
+                }
+                paint = false;
+            }
+            Ev::UrlBlur => {
+                self.hide_suggest();
+                let full = self.current_address();
+                if !self.typed {
+                    self.set_edit(&self.address_display(&full));
+                }
+            }
             Ev::SuggestClick(y) => {
                 let i = (y / self.s(ui::SUGG_ROW)).max(0) as usize;
                 if let Some(b) = self.sugg.get(i) {
@@ -2843,8 +3766,14 @@ impl App {
                     let src = self.tabs[i].view.as_ref().map(|v| v.source()).unwrap_or_default();
                     if src.starts_with("http") || src.starts_with("file") {
                         self.tabs[i].url = src;
-                    } else {
-                        self.tabs[i].page = Page::Downloads;
+                    } else if self.set.open_new_downloads {
+                        if self.set.dl_sidebar_default {
+                            self.downloads_sidebar = true;
+                            self.downloads_tab = 2;
+                            self.downloads_history = false;
+                        } else {
+                            self.tabs[i].page = Page::Downloads;
+                        }
                     }
                 }
             }
@@ -2871,6 +3800,7 @@ impl App {
             Ev::DlTick => {
                 self.dl_poll();
                 self.dl_fade();
+                for notice in self.torrents.take_notices() { self.modals.push(Modal::Msg(notice)); }
                 paint = !self.minimized;
             }
             Ev::Dom(id) => {
@@ -2950,6 +3880,17 @@ impl App {
                 paint = false;
             }
             Ev::PopClick(x, y) => self.pop_click(x, y),
+            Ev::DialogClick(x, y) => self.newtab_dialog_click(x, y),
+            Ev::EnginePickerClick(row) => self.choose_newtab_engine(row),
+            Ev::EnginePickerWheel(delta) => self.newtab_engine_wheel(delta),
+            Ev::EnginePickerHover(row) => {
+                if self.engine_picker_hover != row {
+                    self.engine_picker_hover = row;
+                    let _ = unsafe { InvalidateRect(Some(self.engine_popup), None, false) };
+                }
+                paint = false;
+            }
+            Ev::DialogClose => self.close_newtab_dialog(false),
             Ev::PopKey(k) => {
                 self.pop_key(k);
                 paint = false;
@@ -2996,6 +3937,8 @@ impl App {
 
     /// Timers that only run when needed: downloads (3) and peeking in full screen (4).
     fn side_timers(&mut self) {
+        #[cfg(windows)]
+        self.arc_corner_timer();
         let want = (self.dl_moving(), self.user_full);
         for (id, ms, on, was) in [(3, 250, want.0, self.timers.0), (4, 120, want.1, self.timers.1)] {
             unsafe {
@@ -3086,12 +4029,7 @@ impl App {
         let n = self.tabs.len();
         match c {
             Cmd::NewTab => {
-                let own = self.ext_newtab();
-                let i = self.add_tab(own.as_deref().unwrap_or(own!("home")), "");
-                self.activate(i);
-                if own.is_some() {
-                    self.focus_url();
-                }
+                self.open_newtab_dialog();
             }
             Cmd::Burn => {
                 let i = self.add_tab(own!("home"), "");
@@ -3113,6 +4051,7 @@ impl App {
                 }
             }
             Cmd::FocusUrl => {
+                if self.set.arc.enabled && self.set.arc.hidden { self.arc_toggle(); self.sync(); }
                 if self.user_full {
                     self.user_full = false;
                     self.sync();
@@ -3200,7 +4139,15 @@ impl App {
             #[cfg(target_os = "linux")]
             Cmd::Find => windows::host::later(crate::find_here),
             Cmd::Memory => self.open_page(Page::Memory),
-            Cmd::Downloads => self.open_page(Page::Downloads),
+            Cmd::Downloads => {
+                if self.set.dl_sidebar_default {
+                    self.downloads_sidebar = true;
+                    self.downloads_tab = 2;
+                    self.downloads_history = false;
+                } else {
+                    self.open_page(Page::Downloads);
+                }
+            }
             Cmd::Extensions => self.open_page(Page::Extensions),
             Cmd::SideTabs => {
                 self.side_turn();
@@ -3448,14 +4395,62 @@ impl App {
     }
 
     /// The cursor is over the side tab bar.
-    fn over_side(&self) -> bool {
-        let mut p = POINT::default();
-        unsafe {
-            let _ = GetCursorPos(&mut p);
-            let _ = ScreenToClient(self.hwnd, &mut p);
+    fn over_side_at(&self, x: i32, y: i32) -> bool {
+        x >= 0 && x < self.content.left && y >= self.content.top
+    }
+
+    pub(super) fn download_panel_max(&self, whole_w: i32) -> i32 {
+        let side = self.side_w(whole_w);
+        let min_page = self.s(260);
+        (whole_w - side - min_page).clamp(0, self.s(640))
+    }
+
+    pub(super) fn download_panel_w(&self, whole_w: i32) -> i32 {
+        if !self.downloads_sidebar {
+            return 0;
         }
-        let x = side_x(p.x, 1, self.client_w());
-        x >= 0 && x < self.content.left && p.y >= self.content.top
+        let max_w = self.download_panel_max(whole_w);
+        let pref = self.s(self.set.downloads_w.clamp(280, 640));
+        let min_w = self.s(280).min(max_w);
+        pref.clamp(min_w, max_w)
+    }
+
+    /// Logical left coordinate of Downloads, on the side opposite Arc when Arc is enabled.
+    pub(super) fn download_panel_x(&self, whole_w: i32) -> i32 {
+        let width = self.download_panel_w(whole_w);
+        if self.set.arc.enabled && self.set.arc.right {
+            0
+        } else {
+            whole_w - width
+        }
+    }
+
+    pub fn downloads_resize_cursor(&self) -> bool {
+        self.arc_resizing() || (self.downloads_sidebar && self.hover == Some(Hit::DownloadsResize)) || self.pressed == Some(Hit::DownloadsResize)
+    }
+
+    pub(super) fn media_thumb(&mut self, url: &str) -> Option<&Image> {
+        if url.is_empty() || (!url.starts_with("http://") && !url.starts_with("https://")) {
+            return None;
+        }
+        if !self.media_thumbs.contains_key(url) {
+            self.media_thumbs.insert(url.to_string(), None);
+            let url_owned = url.to_string();
+            let (tx, hwnd_raw) = (self.lb_tx.clone(), self.hwnd.0 as isize);
+            std::thread::spawn(move || {
+                let bytes = crate::web::http_max("GET", &url_owned, "Accept: image/*,*/*;q=0.8\r\n", &[], 6_000_000).ok();
+                let _ = tx.send(LbMsg::Thumb(url_owned, bytes));
+                let _ = unsafe { PostMessageW(Some(HWND(hwnd_raw as _)), WM_LB, WPARAM(0), LPARAM(0)) };
+            });
+        }
+        self.media_thumbs.get(url).and_then(|v| v.as_ref())
+    }
+
+    fn download_panel_contains(&self, x: i32, y: i32) -> bool {
+        let w = self.client_w();
+        let panel = self.download_panel_w(w);
+        let left = self.download_panel_x(w);
+        self.downloads_sidebar && panel > 0 && x >= left && x < left + panel && y >= self.content.top
     }
 
     /// Take bookmarks from a file, or bookmarks and history from another browser's profile folder.
@@ -3538,10 +4533,22 @@ impl App {
         let _ = unsafe { GetClientRect(self.hwnd, &mut r) };
         let top = self.chrome_h();
         let side = self.side_w(r.right);
+        let panel = self.download_panel_w(r.right);
+        let panel_x = self.download_panel_x(r.right);
+        let panel_right = panel_x + panel;
         // Widened side tabs push the page aside instead of narrowing it, so its content is not laid out again.
         let wide = self.side_grows() && self.side_open && side > 0;
-        let left = if wide { self.s(224) } else { side };
-        let content = rect(left, top, r.right - side, (r.bottom - top).max(0));
+        let left = if wide { self.s(224).min(panel_x) } else { side };
+        let (start, end) = if self.set.arc.enabled {
+            if self.set.arc.right {
+                (panel_right, r.right - side)
+            } else {
+                (side, panel_x)
+            }
+        } else {
+            (left, panel_x)
+        };
+        let content = rect(start, top, (end - start).max(0), (r.bottom - top).max(0));
         let resized = content != self.content && !self.minimized;
         if resized {
             self.content = content;
@@ -3560,16 +4567,27 @@ impl App {
                 t.seen = Instant::now();
             }
         }
-        let o = self.omni_rect(r.right);
-        let h = self.s(19);
-        let reserve = self.s(34) + self.omni_icons();
-        let w = (o.right - o.left - reserve - self.offer_w).max(0);
-        let x = side_x(o.left + self.s(34), w, r.right);
-        unsafe {
-            let _ = SetWindowPos(self.edit, None, x, o.top + (o.bottom - o.top - h) / 2, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
-            let want = !self.bar_hidden();
-            if IsWindowVisible(self.edit).as_bool() != want && !min {
-                let _ = ShowWindow(self.edit, if want { SW_SHOWNA } else { SW_HIDE });
+        if resized && self.set.arc.enabled && !self.newtab_dialog && !self.sugg.is_empty() {
+            self.show_suggest();
+        }
+        if !self.newtab_dialog {
+            let o = self.omni_rect(r.right);
+            let h = self.s(19);
+            let reserve = self.s(34) + self.omni_icons();
+            let reserve = if self.set.arc.enabled {
+                self.s(76 + if self.has_media() { 34 } else { 0 })
+            } else { reserve + self.offer_w };
+            let w = (o.right - o.left - reserve).max(0);
+            let x = side_x(o.left + self.s(34), w, r.right);
+            let overlay_edit = self.set.arc.enabled
+                && self.set.arc.hidden
+                && self.arc_overlay_edit_attached();
+            unsafe {
+                let _ = SetWindowPos(self.edit, None, x, o.top + (o.bottom - o.top - h) / 2, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+                let want = overlay_edit || !self.bar_hidden() && (!self.set.arc.enabled || side > 0 && self.arc_edit_visible());
+                if IsWindowVisible(self.edit).as_bool() != want && !min {
+                    let _ = ShowWindow(self.edit, if want { SW_SHOWNA } else { SW_HIDE });
+                }
             }
         }
         // The words typed on one page do not search the other one.
@@ -3579,6 +4597,7 @@ impl App {
             self.clear_seek();
         }
         // While it is empty and not in use, the page draws a hint in its place.
+        let h = self.s(19);
         let used = !self.seek.is_empty() || unsafe { GetFocus() } == self.seek_box;
         let want = self.seek_shown() && used && !min && !intro;
         let b = self.seek_rect();
@@ -3596,9 +4615,12 @@ impl App {
             }
         }
         let t = &self.tabs[active];
-        let now = (t.id, t.address().to_string());
+        let address = if t.page == Page::Home { own!("home").to_string() } else { t.address().to_string() };
+        let now = (t.id, address);
         if now != self.shown_url && !(self.typed && now.0 == self.shown_url.0) {
-            self.set_edit(&now.1);
+            let focused = unsafe { GetFocus() } == self.edit;
+            let shown = if focused { now.1.clone() } else { self.address_display(&now.1) };
+            self.set_edit(&shown);
             self.shown_url = now;
         }
         let title = format!("{} - {}{}", self.tabs[active].label(), look::NAME, if self.private { " (Privat)" } else { "" });
@@ -3610,6 +4632,8 @@ impl App {
                 let _ = SetWindowTextW(self.hwnd, &HSTRING::from_wide(&new));
             }
         }
+        #[cfg(windows)]
+        self.arc_overlay_update();
     }
 
     /// macOS has its own full screen, which also brings the window back.
@@ -3644,10 +4668,11 @@ impl App {
     }
 
     fn edit_text(&self) -> String {
+        let edit = self.input_edit();
         unsafe {
-            let n = GetWindowTextLengthW(self.edit).max(0) as usize;
+            let n = GetWindowTextLengthW(edit).max(0) as usize;
             let mut b = vec![0u16; n + 1];
-            let n = GetWindowTextW(self.edit, &mut b) as usize;
+            let n = GetWindowTextW(edit, &mut b) as usize;
             String::from_utf16_lossy(&b[..n])
         }
     }
@@ -3662,14 +4687,29 @@ impl App {
         if self.filled().is_some() {
             let t = self.last_typed.clone();
             self.set_edit(&t);
-            let _ = unsafe { SendMessageW(self.edit, 0x00B1, Some(WPARAM(t.len())), Some(LPARAM(t.len() as isize))) };
+            let _ = unsafe { SendMessageW(self.input_edit(), 0x00B1, Some(WPARAM(t.len())), Some(LPARAM(t.len() as isize))) };
         }
         self.fill = None;
     }
 
+    fn address_display(&self, url: &str) -> String {
+        if url.starts_with("http://") || url.starts_with("https://") {
+            let host = store::host_of(url);
+            if !host.is_empty() {
+                return host.strip_prefix("www.").unwrap_or(host).to_string();
+            }
+        }
+        url.to_string()
+    }
+
+    fn current_address(&self) -> String {
+        let tab = &self.tabs[self.active];
+        if tab.page == Page::Home { own!("home").to_string() } else { tab.address().to_string() }
+    }
+
     fn set_edit(&self, s: &str) {
         SETTING_TEXT.set(true);
-        let _ = unsafe { SetWindowTextW(self.edit, &HSTRING::from(s)) };
+        let _ = unsafe { SetWindowTextW(self.input_edit(), &HSTRING::from(s)) };
         SETTING_TEXT.set(false);
     }
 
@@ -3726,6 +4766,10 @@ impl App {
     }
 
     fn show_suggest(&mut self) {
+        if self.newtab_dialog {
+            let _ = unsafe { InvalidateRect(Some(self.popup), None, false) };
+            return;
+        }
         if self.sugg.is_empty() {
             self.hide_suggest();
             return;
@@ -3736,16 +4780,154 @@ impl App {
             let o = self.omni_rect(r.right);
             let mut p = POINT { x: side_x(o.left, o.right - o.left, r.right), y: o.bottom + self.s(2) };
             let _ = ClientToScreen(self.hwnd, &mut p);
-            let h = self.s(ui::SUGG_ROW) * self.sugg.len() as i32;
+            let row = self.s(ui::SUGG_ROW);
+            if self.set.arc.enabled {
+                self.sugg.truncate(((r.bottom - o.bottom - self.s(4)) / row).max(1) as usize);
+                self.sugg_sel = self.sugg_sel.min(self.sugg.len() as i32 - 1);
+            }
+            let h = row * self.sugg.len() as i32;
             let _ = SetWindowPos(self.popup, Some(HWND_TOP), p.x, p.y, o.right - o.left, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
             let _ = InvalidateRect(Some(self.popup), None, false);
         }
     }
 
     fn hide_suggest(&mut self) {
+        if self.newtab_dialog {
+            self.close_newtab_dialog(false);
+            return;
+        }
         self.sugg.clear();
         self.sugg_sel = -1;
         let _ = unsafe { ShowWindow(self.popup, SW_HIDE) };
+    }
+
+    fn newtab_row_count(&self) -> i32 {
+        let mut client = RECT::default();
+        let _ = unsafe { GetClientRect(self.popup, &mut client) };
+        self.newtab_visible_rows(client.bottom) as i32
+    }
+
+    /// Row zero submits the current text; following rows open a copied, visited, or search suggestion URL.
+    fn newtab_row_url(&self, row: usize) -> Option<String> {
+        if row == 0 { return None; }
+        let mut at = row - 1;
+        if let Some(url) = &self.newtab_clip {
+            if at == 0 { return Some(url.clone()); }
+            at -= 1;
+        }
+        if at < self.newtab_visits.len() { return Some(self.newtab_visits[at].url.clone()); }
+        at -= self.newtab_visits.len();
+        self.sugg.get(at).map(|item| item.url.clone())
+    }
+
+    fn newtab_engine_count(&self) -> usize {
+        store::ENGINE_ORDER.len() + self.set.searches.len()
+    }
+
+    fn active_newtab_engine(&self) -> usize {
+        self.set.own_search()
+            .map(|i| store::ENGINE_ORDER.len() + i)
+            .or_else(|| store::ENGINE_ORDER.iter().position(|i| *i == self.set.engine))
+            .unwrap_or(0)
+    }
+
+    fn choose_newtab_engine(&mut self, row: usize) {
+        if row < store::ENGINE_ORDER.len() {
+            self.set.engine = store::ENGINE_ORDER[row];
+            self.set.search_own.clear();
+        } else if let Some(url) = self.set.searches.get(row - store::ENGINE_ORDER.len()).cloned() {
+            self.set.search_own = url;
+        } else {
+            return;
+        }
+        self.save_settings();
+        self.engine_picker_open = false;
+        self.engine_picker_scroll = 0;
+        self.engine_picker_sel = None;
+        self.engine_picker_hover = None;
+        unsafe { let _ = ShowWindow(self.engine_popup, SW_HIDE); }
+        self.sugg.clear();
+        let query = self.edit_text();
+        self.start_search_suggest(query);
+        unsafe { let _ = InvalidateRect(Some(self.popup), None, false); }
+    }
+
+    fn newtab_engine_wheel(&mut self, delta: i32) {
+        if !self.newtab_dialog || !self.engine_picker_open { return; }
+        let max = self.newtab_engine_count().saturating_sub(NEWTAB_ENGINE_VISIBLE);
+        if delta < 0 {
+            self.engine_picker_scroll = (self.engine_picker_scroll + 1).min(max);
+        } else if delta > 0 {
+            self.engine_picker_scroll = self.engine_picker_scroll.saturating_sub(1);
+        }
+        self.engine_picker_sel = None;
+        self.place_engine_picker();
+    }
+
+    fn newtab_dialog_click(&mut self, x: i32, y: i32) {
+        if !self.newtab_dialog { return; }
+        unsafe { let _ = SetFocus(Some(self.dialog_edit)); }
+        let inset = self.s(NEWTAB_SIDE_INSET);
+        let field_top = self.s(NEWTAB_INPUT_TOP);
+        let field_right = unsafe {
+            let mut r = RECT::default();
+            let _ = GetClientRect(self.popup, &mut r);
+            r.right - inset
+        };
+        let badge_left = field_right - self.newtab_provider_width() - self.s(8);
+        if y >= field_top + self.s(8) && y <= field_top + self.s(44) && x >= badge_left {
+            self.engine_picker_open = !self.engine_picker_open;
+            self.engine_picker_sel = None;
+            self.engine_picker_hover = None;
+            if self.engine_picker_open {
+                self.engine_picker_scroll = self.active_newtab_engine().saturating_sub(NEWTAB_ENGINE_VISIBLE - 1);
+                self.load_icons();
+                self.place_engine_picker();
+            } else {
+                self.engine_picker_scroll = 0;
+                unsafe { let _ = ShowWindow(self.engine_popup, SW_HIDE); }
+            }
+            return;
+        }
+        if self.engine_picker_open {
+            self.engine_picker_open = false;
+            self.engine_picker_scroll = 0;
+            self.engine_picker_sel = None;
+            self.engine_picker_hover = None;
+            unsafe { let _ = ShowWindow(self.engine_popup, SW_HIDE); }
+        }
+        let row_top = self.s(NEWTAB_LIST_TOP);
+        let row_h = self.s(NEWTAB_ROW_HEIGHT).max(1);
+        if y < row_top { return; }
+        let at = y - row_top;
+        if at < self.newtab_row_count() * row_h {
+            let row = (at / row_h) as usize;
+            if let Some(url) = self.newtab_row_url(row) {
+                self.open_newtab_result("", url);
+            } else {
+                let text = self.edit_text();
+                if !text.trim().is_empty() { self.open_newtab_result(&text, String::new()); }
+            }
+        } else {
+            let text = self.edit_text();
+            if !text.trim().is_empty() { self.open_newtab_result(&text, String::new()); }
+        }
+    }
+
+    fn open_newtab_result(&mut self, text: &str, url: String) {
+        if url.is_empty() && self.set.torrent_links && crate::torrent::is_link(text) {
+            self.close_newtab_dialog(false);
+            let input = if text.trim_start().get(..7).is_some_and(|s| s.eq_ignore_ascii_case("magnet:")) { crate::torrent::Input::Magnet(text.to_string()) } else { crate::torrent::Input::Url(text.to_string()) };
+            self.add_torrent(input);
+            return;
+        }
+        let typed = url.is_empty();
+        let resolved = if typed {
+            store::undecided(text, store::resolve(text, self.set.search_base()))
+        } else { url };
+        if typed && self.typed_dns(text) { return; }
+        self.close_newtab_dialog(false);
+        post(Ev::OpenNew(resolved));
     }
 
     // ---- mouse ----
@@ -3866,6 +5048,19 @@ impl App {
         true
     }
 
+    fn tab_strip_empty_at(&self, x: i32, y: i32) -> bool {
+        if self.set.arc.enabled { return false; }
+        let width = self.client_w();
+        if self.set.side_tabs {
+            let side = self.side_w(width);
+            let left = side_x(0, side, width);
+            side > 0 && x >= left && x < left + side && y >= self.content.top
+        } else {
+            let top = self.s(if self.set.compact { 3 } else { 6 });
+            (top..top + self.s(33)).contains(&y)
+        }
+    }
+
     fn mouse_down(&mut self, x: i32, y: i32, button: u8) {
         self.drop_drag();
         self.copied = false;
@@ -3908,6 +5103,9 @@ impl App {
                 let m = self.index(id).is_some_and(|i| self.tabs[i].muted);
                 self.modals.push(Modal::TabMenu(id, m));
             }
+            (2, Some(Hit::Menu)) if self.set.arc.enabled => self.modals.push(Modal::MainMenu),
+            (2, Some(Hit::Arc(a))) => self.arc_context(a),
+            (2, None) if self.tab_strip_empty_at(x, y) => self.modals.push(Modal::TabLayoutMenu),
             (2, Some(Hit::Mark(i))) => self.modals.push(Modal::MarkMenu(i)),
             (2, Some(Hit::Folder(i))) => self.modals.push(Modal::FolderMenu(i)),
             (2, Some(Hit::Row(i) | Hit::RowDel(i))) if self.cur().page == Page::Bookmarks => match self.mark_rows().get(i) {
@@ -3916,6 +5114,7 @@ impl App {
                 _ => {}
             },
             (2, Some(Hit::Row(_))) if self.cur().page == Page::Store => {}
+            (2, Some(Hit::DownloadsClear)) if self.downloads_tab == 2 && self.downloads_history => self.modals.push(Modal::DownloadsClearMenu),
             (2, Some(Hit::Row(i) | Hit::RowDel(i))) => self.modals.push(Modal::RowMenu(i)),
             (2, Some(Hit::Ext(i, ext::OPEN))) => self.modals.push(Modal::ExtOne(i)),
             (2, Some(Hit::Side | Hit::Back | Hit::Forward | Hit::Reload | Hit::Home | Hit::Star | Hit::Translate | Hit::Media | Hit::Menu | Hit::Meter | Hit::Carbon | Hit::Tool(_) | Hit::Ext(0, ext::PUZZLE))) => self.modals.push(Modal::ToolMenu),
@@ -3929,18 +5128,42 @@ impl App {
         }
     }
 
+    fn window_action(&mut self, h: Hit) {
+        match h {
+            Hit::Close => self.command(Cmd::Quit),
+            Hit::Max if self.user_full => self.set_full(false),
+            Hit::Max | Hit::Min => unsafe {
+                let how = match h {
+                    Hit::Min => SW_MINIMIZE,
+                    _ if IsZoomed(self.hwnd).as_bool() => SW_RESTORE,
+                    _ => SW_MAXIMIZE,
+                };
+                let _ = ShowWindow(self.hwnd, how);
+            },
+            _ => {}
+        }
+    }
+
     fn mouse_up(&mut self, x: i32, y: i32) {
         if self.drop_drag() {
             return;
         }
         let p = self.pressed.take();
+        if let Some(Hit::Arc(action)) = p {
+            self.arc_release(action, x, y);
+            return;
+        }
+        if p == Some(Hit::DownloadsResize) {
+            self.save_settings();
+            return;
+        }
         let h = self.find(x, y);
         if p != h {
             return;
         }
         let Some(h) = h else { return };
         match h {
-            Hit::Tab(_) | Hit::Omni | Hit::Seek | Hit::Bar => {}
+            Hit::Arc(_) | Hit::Tab(_) | Hit::Omni | Hit::Seek | Hit::Bar | Hit::DownloadsResize => {}
             Hit::SeekClear => self.handle(Ev::SeekClear),
             Hit::TabClose(id) => {
                 if let Some(i) = self.index(id) {
@@ -3975,7 +5198,17 @@ impl App {
                 ui::LINK => self.copied = !self.cur().address().is_empty() && crate::set_clip(self.hwnd, self.cur().address()),
                 ui::HISTORY => self.toggle_page(Page::History),
                 ui::MARKS => self.toggle_page(Page::Bookmarks),
-                _ => self.toggle_page(Page::Downloads),
+                _ => {
+                    if self.set.dl_sidebar_default {
+                        self.downloads_sidebar = !self.downloads_sidebar;
+                        if self.downloads_sidebar {
+                            self.downloads_tab = 2;
+                            self.downloads_history = false;
+                        }
+                    } else {
+                        self.toggle_page(Page::Downloads);
+                    }
+                }
             },
             Hit::Translate => self.modals.push(Modal::TranslateMenu),
             Hit::Media => self.command(Cmd::Media),
@@ -3984,16 +5217,7 @@ impl App {
             Hit::ClearHistory => self.modals.push(Modal::ConfirmClearHistory),
             Hit::AddMark => self.open_add_mark(),
             Hit::Group(g) => self.handle(Ev::Collapse(g)),
-            Hit::Close => self.command(Cmd::Quit),
-            Hit::Max if self.user_full => self.set_full(false),
-            Hit::Max | Hit::Min => unsafe {
-                let how = match h {
-                    Hit::Min => SW_MINIMIZE,
-                    _ if IsZoomed(self.hwnd).as_bool() => SW_RESTORE,
-                    _ => SW_MAXIMIZE,
-                };
-                let _ = ShowWindow(self.hwnd, how);
-            },
+            Hit::Close | Hit::Max | Hit::Min => self.window_action(h),
             Hit::Meter => self.modals.push(Modal::Meter),
             Hit::Carbon => self.modals.push(Modal::Carbon),
             Hit::Burn => self.command(Cmd::Burn),
@@ -4004,11 +5228,88 @@ impl App {
                 self.scroll = 0;
             }
             Hit::Set(key, v) => self.set_option(key, v),
-            Hit::Downloads => self.toggle_page(Page::Downloads),
+            Hit::Downloads => {
+                self.downloads_sidebar = !self.downloads_sidebar;
+            }
+            Hit::DownloadsTab(tab) => {
+                self.downloads_tab = tab.min(2);
+                self.downloads_scroll = 0;
+            }
+            Hit::DownloadsCategory(category) => {
+                let source = usize::from(self.downloads_tab == 1);
+                self.downloads_category[source] = category.min(3);
+                self.downloads_scroll = 0;
+                if source == 0 { self.capture_status.clear(); }
+            }
+            Hit::DownloadsView(grid) => {
+                let source = usize::from(self.downloads_tab == 1);
+                self.downloads_grid[source] = grid;
+                self.downloads_scroll = 0;
+            }
+            Hit::DownloadsClearSelect => self.clear_download_selection(),
+            Hit::DownloadsCaptureToggle => {
+                let category = self.downloads_category[0] as usize;
+                self.capture_enabled[category] = !self.capture_enabled[category];
+                self.capture_status = if self.capture_enabled[category] { "Capture enabled for this category." } else { "Capture paused for this category." }.into();
+            }
+            Hit::DownloadsScan => self.scan_download_capture(),
+            Hit::DownloadsBulk => match self.downloads_tab {
+                0 => self.download_capture_bulk(),
+                1 => self.download_ytdlp_bulk(),
+                _ => {}
+            },
+            Hit::DownloadsClear => {
+                match self.downloads_tab {
+                    0 => {
+                        let category = self.downloads_category[0] as usize;
+                        let removed: HashSet<_> = self.tabs[self.active].media.iter()
+                            .filter(|item| item.kind.sidebar_index() == category)
+                            .map(|item| item.canonical.clone()).collect();
+                        self.tabs[self.active].media.retain(|item| item.kind.sidebar_index() != category);
+                        self.capture_selected.retain(|key| !removed.contains(key));
+                    }
+                    1 => {
+                        let category = self.downloads_category[1] as usize;
+                        let url = self.yt_url.clone();
+                        let removed: HashSet<_> = self.yt_formats.iter()
+                            .filter(|item| item.category.sidebar_index() == category)
+                            .map(|item| ytdlp_key(&url, item)).collect();
+                        self.yt_formats.retain(|item| item.category.sidebar_index() != category);
+                        self.yt_selected.retain(|key| !removed.contains(key));
+                    }
+                    _ if self.downloads_history => {
+                        self.dl_clear_history();
+                    }
+                    _ => {}
+                }
+            }
+            Hit::DownloadsChoosePath => self.modals.push(Modal::DownloadDir),
+            Hit::DownloadsHistory(history) => {
+                self.downloads_history = history;
+                self.downloads_scroll = 0;
+            }
+            Hit::CaptureSelect(i) => self.toggle_capture_selection(i),
+            Hit::CaptureDownload(i) => {
+                if let Some(item) = self.tabs[self.active].media.get(i).cloned() { self.handle(Ev::MediaDl(item)); }
+            }
+            Hit::YtFetch => {
+                let url = self.tabs[self.active].url.clone();
+                self.handle(Ev::YtResolve(url));
+            }
+            Hit::YtDownload(i) => {
+                if let Some(item) = self.yt_formats.get(i).cloned() { self.dl_ytdlp(item, self.yt_url.clone()); }
+            }
+            Hit::YtSelect(i) => self.toggle_ytdlp_selection(i),
             Hit::Upgrade => self.upgrade(),
             Hit::NoNews => self.news = None,
             Hit::PickDns => self.handle(Ev::Section(ui::DNS_SEC)),
             Hit::Dl(i, what) => self.dl_act(i, what),
+            Hit::DlHistoryRemove(i) if !self.downloads_history => self.dl_remove_active(i, false),
+            Hit::DlHistoryDeleteFile(i) if !self.downloads_history => self.dl_remove_active(i, true),
+            Hit::DlHistoryRemove(i) => self.dl_act(i, 4),
+            Hit::DlHistoryDeleteFile(i) => self.dl_delete_history_file(i),
+            Hit::DlHistoryDelete(_) => {}
+            Hit::TorrentAdd => self.modals.push(Modal::TorrentAddMenu),
             Hit::Ext(i, what) => self.ext_act(i, what),
             Hit::Shop(i) => self.shop_take(i),
             Hit::Intro(how) => self.intro_go(how),
@@ -4040,6 +5341,30 @@ impl App {
     }
 
     fn mouse_move(&mut self, x: i32, y: i32, left: bool) -> bool {
+        if left && self.pressed == Some(Hit::Arc(ui::arc::Action::Resize)) {
+            return self.arc_resize(x);
+        }
+        if left && self.pressed == Some(Hit::DownloadsResize) {
+            let w = self.client_w();
+            let max_w = self.download_panel_max(w);
+            let min_w = self.s(280).min(max_w);
+            let px = if self.set.arc.enabled && self.set.arc.right {
+                x
+            } else {
+                w - x
+            }
+            .clamp(min_w, max_w);
+            let logical = (px * 96 / self.dpi.max(1)).clamp(280, 640);
+            if logical != self.set.downloads_w {
+                self.set.downloads_w = logical;
+                self.sync();
+                return true;
+            }
+            return false;
+        }
+        if let (true, Some(Hit::Arc(ui::arc::Action::Node(_)))) = (left, self.pressed) {
+            return self.arc_drag(x, y);
+        }
         if left && self.pressed == Some(Hit::Bar) {
             let old = self.scroll;
             self.bar_drag(y);
@@ -4061,8 +5386,36 @@ impl App {
         }
         self.side_hover(x >= 0 && x < self.content.left && y >= self.content.top);
         let h = self.find(x, y);
+        let overlay_hit = self.arc_overlay_contains(x, y)
+            || matches!(
+                self.hover,
+                Some(
+                    Hit::Arc(_)
+                        | Hit::Menu
+                        | Hit::Omni
+                        | Hit::Lock
+                        | Hit::Tool(_)
+                        | Hit::Back
+                        | Hit::Forward
+                        | Hit::Reload
+                        | Hit::NewTab
+                        | Hit::Star
+                        | Hit::Translate
+                        | Hit::Media
+                )
+            );
         let changed = h != self.hover;
         self.hover = h;
+        if self.arc_overlay_contains(x, y) {
+            self.anim.clear();
+            if let Some(h) = h {
+                self.anim.insert(h, 1.0);
+            }
+        }
+        if changed && self.set.arc.enabled && self.set.arc.hidden && overlay_hit {
+            self.arc_overlay_invalidate();
+            return false;
+        }
         changed
     }
 
@@ -4184,6 +5537,10 @@ fn win_text(h: HWND) -> String {
     let mut buf = [0u16; 2048];
     let n = unsafe { GetWindowTextW(h, &mut buf) } as usize;
     String::from_utf16_lossy(&buf[..n])
+}
+
+fn ytdlp_key(url: &str, format: &crate::ytdlp::Format) -> String {
+    format!("{url}\n{}\n{}", format.format_id, format.direct_url.as_deref().unwrap_or(""))
 }
 
 fn when(unix: u64) -> String {
@@ -4318,6 +5675,17 @@ fn run_modal(m: Modal) {
                 dispatch(Ev::DownloadDir(p));
             }
         }
+        Modal::TorrentFile => {
+            if let Some(p) = crate::pick_torrent(MAIN.get()) {
+                dispatch(Ev::TorrentAddPath(p));
+            }
+        }
+        Modal::AskYtTools(t) => unsafe {
+            let r = MessageBoxW(Some(MAIN.get()), &HSTRING::from(t), &HSTRING::from(look::NAME), MB_YESNO | MB_ICONINFORMATION);
+            if r == IDYES {
+                dispatch(Ev::ToolsInstall);
+            }
+        },
         Modal::Msg(t) => unsafe {
             MessageBoxW(Some(MAIN.get()), &HSTRING::from(t), &HSTRING::from(look::NAME), MB_OK | MB_ICONINFORMATION);
         },

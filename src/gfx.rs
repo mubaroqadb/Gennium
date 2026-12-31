@@ -461,6 +461,26 @@ impl Canvas {
         }
     }
 
+    /// An image fitted inside `r` without stretching (aspect-preserving "contain"), clipped to rounded corners.
+    pub fn image_fit_round(&self, img: &Image, r: &RECT, radius: i32) {
+        let (iw, ih) = img.size();
+        let rw = (r.right - r.left).max(1);
+        let rh = (r.bottom - r.top).max(1);
+        let scale = (rw as f64 / iw.max(1) as f64).min(rh as f64 / ih.max(1) as f64);
+        let dw = ((iw as f64 * scale).round() as i32).max(1);
+        let dh = ((ih as f64 * scale).round() as i32).max(1);
+        let dst = rect(r.left + (rw - dw) / 2, r.top + (rh - dh) / 2, dw, dh);
+        unsafe {
+            let mut p = null_mut();
+            GdipCreatePath(FillModeAlternate, &mut p);
+            add_round(p, &self.at(r), radius);
+            GdipSetClipPath(self.g, p, CombineModeReplace);
+            self.image(img, &dst);
+            GdipResetClip(self.g);
+            GdipDeletePath(p);
+        }
+    }
+
     /// The image fills the area without changing its aspect ratio (like "cover").
     pub fn cover(&self, img: &Image, w: i32, h: i32) {
         let (iw, ih) = img.size();

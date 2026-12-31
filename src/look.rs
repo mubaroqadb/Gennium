@@ -10,13 +10,14 @@ pub(crate) use own;
 
 pub const SCHEME: &str = own!("");
 pub const NAME: &str = "Gennium";
+pub const DATA_NAME: &str = "Gennium";
 
 /// The first theme and the default: name, both ends of the gradient, and the tint of bars and cards. The five colors of
 /// Gennium are those of a storm at night: #041420, #042631, #4b7273, #86b9b1, and #cfd6d6.
 pub const THEME: (&str, u32, u32, u32) = ("Badai", 0x4b7273, 0x86b9b1, 0x042631);
 /// Bar, field, text, dim text, hover, and page of that theme.
-const DARK: [u32; 6] = [0x042631, 0x0b3541, 0xe6ecea, 0x9db8b4, 0x17444f, 0x041420];
-const LIGHT: [u32; 6] = [0xcfd6d6, 0xecf0ef, 0x041420, 0x36555a, 0xbac7c6, 0xdfe5e4];
+const DARK: [u32; 6] = [0x1e1e1e, 0x2a2a2a, 0xf7f5ff, 0xb0b0b0, 0x333333, 0x121212];
+const LIGHT: [u32; 6] = [0xf4f4f4, 0xffffff, 0x1d1d1f, 0x6e6e73, 0xf3f3f3, 0xffffff];
 /// Accent of that theme for text and icons on light bars.
 pub const ACCENT_LIGHT: u32 = 0x2b5559;
 /// Text on the gradient of that theme.

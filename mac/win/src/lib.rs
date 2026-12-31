@@ -35,7 +35,7 @@ pub mod Win32 {
         pub mod Gdi {
             pub use crate::base::{HBRUSH, HDC, HFONT, HGDIOBJ};
             pub use crate::window::{
-                ClientToScreen, CreateSolidBrush, DeleteObject, GetDC, GetMonitorInfoW, InvalidateRect, MonitorFromWindow, ReleaseDC, ScreenToClient,
+                ClientToScreen, CreateRectRgn, CreateRoundRectRgn, CreateSolidBrush, DeleteObject, GetDC, GetMonitorInfoW, InvalidateRect, MonitorFromWindow, ReleaseDC, ScreenToClient, SetWindowRgn,
                 MONITORINFO, MONITOR_DEFAULTTONEAREST,
             };
         }

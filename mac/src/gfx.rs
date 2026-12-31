@@ -570,6 +570,17 @@ impl Canvas {
         self.clipped(|c| c.add_round(&real, radius), |c| c.image(img, r));
     }
 
+    /// Fit an image inside the rectangle without stretching it, then clip it to rounded corners.
+    pub fn image_fit_round(&self, img: &Image, r: &RECT, radius: i32) {
+        let (iw, ih) = img.size();
+        let rw = (r.right - r.left).max(1);
+        let rh = (r.bottom - r.top).max(1);
+        let k = (rw as f64 / iw.max(1) as f64).min(rh as f64 / ih.max(1) as f64);
+        let (dw, dh) = ((iw as f64 * k).round() as i32, (ih as f64 * k).round() as i32);
+        let fitted = rect(r.left + (rw - dw) / 2, r.top + (rh - dh) / 2, dw.max(1), dh.max(1));
+        self.image_round(img, &fitted, radius);
+    }
+
     /// The image fills the area without changing its aspect ratio (like "cover").
     pub fn cover(&self, img: &Image, w: i32, h: i32) {
         let (iw, ih) = img.size();
@@ -697,9 +708,11 @@ const SYMBOLS: [(char, &str, &str); 77] = [
     ('\u{E91B}', "photo.on.rectangle", ""), ('\u{E943}', "chevron.left.forwardslash.chevron.right", ""), ('\u{E946}', "info.circle", ""),
     ('\u{E950}', "memorychip", ""), ('\u{EA18}', "shield", ""),
 ];
-const MORE: [(char, &str, &str); 9] = [
+const MORE: [(char, &str, &str); 15] = [
     ('\u{EA3B}', "circle.fill", ""), ('\u{EA86}', "puzzlepiece.extension", ""), ('\u{EA8F}', "bell", ""),
-    ('\u{E722}', "camera", ""), ('\u{E720}', "mic", ""), ('\u{E707}', "location", ""), ('\u{E8D7}', "key", ""),
+    ('\u{E722}', "camera", ""), ('\u{E7C1}', "camera", ""), ('\u{E720}', "mic", ""), ('\u{E707}', "location", ""),
+    ('\u{E8D7}', "key", ""), ('\u{E945}', "arrow.down.to.line", ""), ('\u{E70D}', "chevron.up", ""),
+    ('\u{E80A}', "square.grid.2x2", ""), ('\u{E8A5}', "list.bullet", ""), ('\u{E8F1}', "books.vertical", ""),
     ('\u{EC4A}', "gauge.with.dots.needle.67percent", "speedometer"), ('\u{ECAD}', "flame", ""),
 ];
 const LAST: [(char, &str, &str); 2] = [('\u{EFFF}', "leaf", ""), ('\u{F2B7}', "translate", "character.bubble")];

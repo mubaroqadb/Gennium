@@ -56,18 +56,22 @@ mod socks;
 mod store;
 #[path = "../../src/translate.rs"]
 mod translate;
+#[path = "../../src/torrent.rs"]
+mod torrent;
 #[path = "../../src/update.rs"]
 mod update;
 #[cfg(feature = "uji")]
 mod uji;
 #[path = "../../src/web.rs"]
 mod web;
+#[path = "../../src/ytdlp.rs"]
+mod ytdlp;
 #[path = "../../src/webkit.rs"]
 mod webkit;
 mod webext;
 
 use app::{dispatch, drain, App, Cmd, Ev, APP, MAIN, SETTING_TEXT};
-pub use dialogs::{pick_crx, pick_csv, pick_data, pick_folder, pick_image, pick_marks, save_file_as, save_marks_as};
+pub use dialogs::{pick_crx, pick_csv, pick_data, pick_folder, pick_image, pick_marks, pick_torrent, save_file_as, save_marks_as};
 use objc2::rc::Retained;
 use objc2::runtime::{NSObjectProtocol, ProtocolObject};
 use objc2::{define_class, msg_send, MainThreadOnly};
@@ -191,7 +195,10 @@ fn run(dir: PathBuf, private: bool, url: Option<String>) -> windows::core::Resul
         let popup = CreateWindowExW(none, w!("GenniumSaran"), None, WS_POPUP, 0, 0, 10, 10, Some(hwnd), None, None, None)?;
         let menu = CreateWindowExW(none, w!("GenniumMenu"), None, WS_POPUP, 0, 0, 10, 10, Some(hwnd), None, None, None)?;
         POPS.set((popup, menu));
-        let app = App::new(hwnd, edit, popup, menu, dir, private, host::dpi());
+        let engine_popup = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, w!("GenniumSaran"), None, WS_POPUP, 0, 0, 10, 10, Some(hwnd), None, None, None)?;
+        let dialog_edit = CreateWindowExW(WINDOW_EX_STYLE(0), w!("EDIT"), None, WS_CHILD | WINDOW_STYLE(ES_AUTOHSCROLL as u32), 0, 0, 10, 10, Some(popup), Some(HMENU(3 as _)), None, None)?;
+        let menu_sub = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, w!("GenniumMenu"), None, WS_POPUP, 0, 0, 10, 10, Some(hwnd), None, None, None)?;
+        let app = App::new(hwnd, edit, dialog_edit, popup, engine_popup, menu, menu_sub, dir, private, host::dpi());
         EDITS.set((edit, app.seek_box()));
         [edit, app.seek_box()].into_iter().for_each(edit_side);
         APP.set(Some(app));
@@ -299,7 +306,11 @@ fn hear(e: Event) -> bool {
         Event::Move(..) => {}
         Event::Leave(h) if h == main => dispatch(Ev::MouseLeave),
         Event::Leave(_) => {}
-        Event::Wheel(d) => dispatch(Ev::Wheel(d)),
+        Event::Wheel(d) => {
+            let mut p = POINT::default();
+            unsafe { let _ = GetCursorPos(&mut p); let _ = ScreenToClient(MAIN.get(), &mut p); }
+            dispatch(Ev::WheelAt(d, p.x, p.y));
+        }
         Event::Side(back) => dispatch(Ev::Cmd(if back { Cmd::Back } else { Cmd::Forward })),
         Event::Outside(_) => dispatch(Ev::PopKey(VK_ESCAPE.0)),
         Event::Before(h, vk, _) => return before(h, vk),

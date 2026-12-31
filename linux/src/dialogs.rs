@@ -63,6 +63,10 @@ pub fn pick_crx(_: HWND) -> Option<PathBuf> {
     open(tr("Pilih berkas ekstensi (.crx)"), &["crx"])
 }
 
+pub fn pick_torrent(_: HWND) -> Option<PathBuf> {
+    open("Open a BitTorrent file", &["torrent"])
+}
+
 pub fn pick_data(_: HWND) -> Option<PathBuf> {
     open(tr("Impor data Gennium"), &["json"])
 }

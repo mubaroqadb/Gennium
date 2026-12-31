@@ -24,6 +24,8 @@ thread_local! {
     pub static STILL: Cell<bool> = const { Cell::new(false) };
     /// Every download waits until the user has chosen where to save it.
     pub static ASK: Cell<bool> = const { Cell::new(false) };
+    /// Send clicked magnet and .torrent links to the built-in torrent client.
+    pub static TORRENT_LINKS: Cell<bool> = const { Cell::new(true) };
     /// The web engine warns about dangerous sites. For that it asks Microsoft, or on macOS Google and Apple.
     pub static WARN: Cell<bool> = const { Cell::new(true) };
     /// Sites without a dark mode are darkened.
@@ -676,6 +678,11 @@ impl View {
             web.add_NavigationStarting(
                 &NavigationStartingEventHandler::create(Box::new(move |w, a| {
                     let (Some(w), Some(a)) = (w, a) else { return Ok(()) };
+                    let target = read(|p| a.Uri(p));
+                    if id != POP_ID && TORRENT_LINKS.get() && crate::torrent::is_link(&target) && flag(|p| a.IsUserInitiated(p)) {
+                        post(Ev::TorrentLink(target));
+                        return a.SetCancel(true);
+                    }
                     if !flag(|p| a.IsRedirected(p)) {
                         let mut kind = COREWEBVIEW2_NAVIGATION_KIND_NEW_DOCUMENT;
                         if let Ok(a) = a.cast::<ICoreWebView2NavigationStartingEventArgs3>() {
@@ -862,6 +869,12 @@ impl View {
                             return a.SetHandled(true);
                         }
                     }
+                    let target = read(|p| a.Uri(p));
+                    if id != POP_ID && TORRENT_LINKS.get() && crate::torrent::is_link(&target) {
+                        a.SetHandled(true)?;
+                        post(Ev::TorrentLink(target));
+                        return Ok(());
+                    }
                     // Windows with a specific size (such as Google sign-in) need window.opener, so let WebView2
                     // open them as real windows.
                     if a.WindowFeatures().is_ok_and(|f| flag(|p| f.HasSize(p))) {
@@ -936,6 +949,12 @@ impl View {
                     &DownloadStartingEventHandler::create(Box::new(move |_, a| {
                         let Some(a) = a else { return Ok(()) };
                         let op = a.DownloadOperation()?;
+                        let url = dl_url(&op);
+                        if id != POP_ID && TORRENT_LINKS.get() && crate::torrent::is_link(&url) {
+                            a.SetCancel(true)?;
+                            post(Ev::TorrentLink(url));
+                            return Ok(());
+                        }
                         // Extension packages (.crx) are not downloaded as files (which often fails): they are
                         // installed directly.
                         let path: String = read(|p| a.ResultFilePath(p)).into();
@@ -1057,7 +1076,12 @@ impl View {
                         return Ok(());
                     }
                     let media = ctx == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA;
-                    if id != POP_ID && (media || read(|p| req.Uri(p)).contains(".m3u8")) {
+                    let url = read(|p| req.Uri(p));
+                    let image = ctx == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE;
+                    let lower = url.split(['?', '#']).next().unwrap_or(&url).to_ascii_lowercase();
+                    let capture_file = [".pdf", ".zip", ".rar", ".7z", ".tar", ".gz", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx"]
+                        .iter().any(|ext| lower.ends_with(ext));
+                    if id != POP_ID && (media || image || url.contains(".m3u8") || capture_file) {
                         let heads = req.Headers()?;
                         let head = |name| read(|p| heads.GetHeader(name, p));
                         let mut from = head(windows::core::w!("Referer"));
@@ -1065,7 +1089,7 @@ impl View {
                             from = w.map(|w| read(|p| w.Source(p))).unwrap_or_default();
                         }
                         let (origin, ua) = (head(windows::core::w!("Origin")), head(windows::core::w!("User-Agent")));
-                        if let Some(m) = crate::media::classify_request(&read(|p| req.Uri(p)), media, &from, &origin, &ua) {
+                        if let Some(m) = crate::media::classify_request(&url, media, &from, &origin, &ua) {
                             post(Ev::MediaFound(id, m));
                         }
                     }
@@ -1382,6 +1406,16 @@ impl View {
     pub fn moved(&self) {
         let _ = unsafe { self.ctl.NotifyParentWindowPositionChanged() };
     }
+    /// Open WebView2's own Find UI, including its next/previous and close controls.
+    pub fn show_find(&self, env: &Env) -> windows::core::Result<()> {
+        unsafe {
+            let options = env.cast::<ICoreWebView2Environment15>()?.CreateFindOptions()?;
+            options.SetSuppressDefaultFindDialog(false)?;
+            let done = FindStartCompletedHandler::create(Box::new(|_| Ok(())));
+            self.web.cast::<ICoreWebView2_28>()?.Find()?.Start(&options, &done)
+        }
+    }
+
     pub fn focus(&self) {
         let _ = unsafe { self.ctl.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC) };
     }

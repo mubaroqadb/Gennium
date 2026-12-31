@@ -23,6 +23,8 @@ pub const ENGINE_ORDER: [usize; ENGINES.len()] = [1, 5, 6, 3, 4, 7, 0, 2];
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    #[serde(default)]
+    pub arc: ArcPreferences,
     pub engine: usize,
     pub adblock: bool,
     /// Seconds before an inactive tab is put to sleep.
@@ -105,6 +107,14 @@ pub struct Settings {
     pub no_complete: bool,
     /// Size of Gennium's own interface in percent; web pages have their own zoom.
     pub scale: u32,
+    /// Width of the downloads/media side panel in logical pixels.
+    pub downloads_w: i32,
+    /// Open downloads in the side panel (Library -> Active) instead of the downloads page.
+    pub dl_sidebar_default: bool,
+    /// Automatically open the selected downloads destination when a new download starts.
+    pub open_new_downloads: bool,
+    /// Add clicked magnet and .torrent links directly to Gennium's torrent library.
+    pub torrent_links: bool,
 }
 
 /// Buttons visible from the start: forward through extensions. History, Bookmarks, and Downloads follow when
@@ -113,6 +123,15 @@ pub const TOOLS_DEFAULT: u32 = 0x7f;
 
 /// Every part of the start page except the 12-hour clock.
 pub const HOME_DEFAULT: u32 = 0b11101;
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ArcPreferences {
+    pub enabled: bool,
+    pub right: bool,
+    pub hidden: bool,
+    pub width: i32,
+}
 
 impl Default for Settings {
     fn default() -> Self {
@@ -136,6 +155,7 @@ impl Default for Settings {
             updates: true,
             welcomed: false,
             side_tabs: false,
+            arc: ArcPreferences::default(),
             side_shut: false,
             compact: false,
             tools: TOOLS_DEFAULT,
@@ -161,6 +181,10 @@ impl Default for Settings {
             warn_sites: true,
             no_complete: false,
             scale: 100,
+            downloads_w: 420,
+            dl_sidebar_default: true,
+            open_new_downloads: true,
+            torrent_links: true,
         }
     }
 }
@@ -217,10 +241,26 @@ pub struct Group {
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Session {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub arc_nodes: Vec<ArcNode>,
     pub tabs: Vec<SavedTab>,
     pub active: usize,
     #[serde(default)]
     pub groups: Vec<Group>,
+}
+
+/// In the session file a tab key is its slot in the serialized tab array.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ArcKey { Tab(u64), Folder(u64) }
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ArcNode {
+    pub key: ArcKey,
+    pub parent: u64,
+    pub name: String,
+    pub collapsed: bool,
+    #[serde(default)]
+    pub color: u8,
 }
 
 /// Last window position: left, top, right, bottom, and whether it was maximized.
@@ -262,7 +302,7 @@ fn base_dir() -> PathBuf {
             return d;
         }
     }
-    local.join(crate::look::NAME)
+    local.join(crate::look::DATA_NAME)
 }
 
 /// Strip unsafe characters from a profile name (prevents leaving the folder, limits the length).
@@ -346,7 +386,7 @@ pub fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-fn encode_query(s: &str) -> String {
+pub(crate) fn encode_query(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         match b {

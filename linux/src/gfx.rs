@@ -524,6 +524,17 @@ impl Canvas {
         let _ = c.restore();
     }
 
+    /// Fit an image inside the rectangle without stretching it, then clip it to rounded corners.
+    pub fn image_fit_round(&self, img: &Image, r: &RECT, radius: i32) {
+        let (iw, ih) = img.size();
+        let rw = (r.right - r.left).max(1);
+        let rh = (r.bottom - r.top).max(1);
+        let k = (rw as f64 / iw.max(1) as f64).min(rh as f64 / ih.max(1) as f64);
+        let (dw, dh) = ((iw as f64 * k).round() as i32, (ih as f64 * k).round() as i32);
+        let fitted = rect(r.left + (rw - dw) / 2, r.top + (rh - dh) / 2, dw.max(1), dh.max(1));
+        self.image_round(img, &fitted, radius);
+    }
+
     /// The image fills the area without changing its aspect ratio (like "cover").
     pub fn cover(&self, img: &Image, w: i32, h: i32) {
         let (iw, ih) = img.size();

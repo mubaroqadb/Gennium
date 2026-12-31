@@ -83,6 +83,7 @@ pub struct ExtPop {
     url: String,
     view: Option<View>,
     edge: i32,
+    arc_right: Option<bool>,
     top: i32,
 }
 
@@ -279,6 +280,8 @@ impl App {
             if let crx::Msg::Icon(host) = m {
                 self.icons.get_mut().remove(&host); // read again when drawn
                 let _ = unsafe { InvalidateRect(Some(self.hwnd), None, false) };
+                if self.newtab_dialog { let _ = unsafe { InvalidateRect(Some(self.popup), None, false) }; }
+                if self.engine_picker_open { let _ = unsafe { InvalidateRect(Some(self.engine_popup), None, false) }; }
                 continue;
             }
             if let crx::Msg::Shop(bad) = m {
@@ -656,13 +659,18 @@ impl App {
         let at = self.hits.iter().rev().find(|h| h.1 == Hit::Ext(0, PUZZLE)).or_else(|| self.hits.iter().rev().find(|h| h.1 == Hit::Menu)).map_or(RECT::default(), |h| h.0);
         let (w, h) = (self.s(360), self.s(420));
         // `x` is the edge attached to its button: the right one, or the left one when the layout is mirrored.
-        let mut p = POINT { x: side_x(at.right, 0, self.client_w()), y: at.bottom + self.s(6) };
+        let arc_right = self.set.arc.enabled.then_some(self.set.arc.right);
+        let mut p = if let Some(right) = arc_right {
+            let mut point = self.arc_panel_point(w);
+            if right { point.x += w; }
+            point
+        } else { POINT { x: side_x(at.right, 0, self.client_w()), y: at.bottom + self.s(6) } };
         unsafe {
             let _ = ClientToScreen(self.hwnd, &mut p);
-            let Ok(hwnd) = CreateWindowExW(WS_EX_TOOLWINDOW, crate::EXTWIN, None, WS_POPUP, if lang::rtl() { p.x } else { p.x - w }, p.y, w, h, Some(self.hwnd), None, None, None) else { return };
+            let Ok(hwnd) = CreateWindowExW(WS_EX_TOOLWINDOW, crate::EXTWIN, None, WS_POPUP, if arc_right.unwrap_or(!lang::rtl()) { p.x - w } else { p.x }, p.y, w, h, Some(self.hwnd), None, None, None) else { return };
             let round = DWMWCP_ROUND;
             let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &round as *const _ as *const _, 4);
-            self.ext_pop = Some(ExtPop { hwnd, url, view: None, edge: p.x, top: p.y });
+            self.ext_pop = Some(ExtPop { hwnd, url, view: None, edge: p.x, arc_right, top: p.y });
             if !click {
                 let _ = ShowWindow(hwnd, SW_SHOW);
             }
@@ -706,7 +714,7 @@ impl App {
         let left = unsafe {
             let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
             let _ = GetMonitorInfoW(MonitorFromWindow(self.hwnd, MONITOR_DEFAULTTONEAREST), &mut mi);
-            if lang::rtl() { p.edge.min(mi.rcWork.right - w) } else { (p.edge - w).max(mi.rcWork.left) }
+            if p.arc_right.unwrap_or(!lang::rtl()) { (p.edge - w).max(mi.rcWork.left) } else { p.edge.min(mi.rcWork.right - w) }
         };
         let _ = unsafe { SetWindowPos(p.hwnd, None, left, p.top, w, h, SWP_NOZORDER | SWP_NOACTIVATE) };
         if let Some(v) = &p.view {

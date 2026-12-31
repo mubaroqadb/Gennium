@@ -24,8 +24,10 @@ mod shell;
 mod shop;
 mod store;
 mod translate;
+mod torrent;
 mod update;
 mod web;
+mod ytdlp;
 
 use app::{dispatch, drain, key_to_cmd, App, Ev, APP, MAIN, SETTING_TEXT, WM_DRAIN};
 use std::collections::hash_map::DefaultHasher;
@@ -33,7 +35,7 @@ use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use windows::core::{w, BOOL, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
+use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
 use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard, SetClipboardData, COPYDATASTRUCT};
@@ -90,7 +92,7 @@ fn main() {
             }
         }
         if let Err(e) = run(dir, private, url, &tag) {
-            fatal(&format!("Gennium gagal dibuka.\n\n{e}"));
+            fatal(&format!("{} gagal dibuka.\n\n{e}", crate::look::NAME));
         }
         if let Err(e) = update::finish() {
             fatal(&format!("{}\n\n{e}", lang::tr("Pembaruan gagal. Coba lagi nanti.")));
@@ -195,20 +197,37 @@ unsafe fn open(dir: PathBuf, private: bool, url: Option<String>, tag: &HSTRING) 
         let _ = SetPropW(hwnd, tag, Some(HANDLE(1 as _)));
     }
     let edit = CreateWindowExW(
-        WINDOW_EX_STYLE(0), w!("EDIT"), None, WS_CHILD | WS_VISIBLE | WINDOW_STYLE(ES_AUTOHSCROLL as u32),
+        WINDOW_EX_STYLE(0), w!("EDIT"), None, WS_CHILD | WS_VISIBLE | WINDOW_STYLE((ES_AUTOHSCROLL | ES_CENTER) as u32),
         0, 0, 10, 10, Some(hwnd), Some(HMENU(1 as _)), Some(inst), None,
     )?;
     let popup = CreateWindowExW(
         WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, POPUP, None, WS_POPUP, 0, 0, 10, 10, Some(hwnd), None, Some(inst), None,
     )?;
+    let engine_popup = CreateWindowExW(
+        WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, POPUP, None, WS_POPUP, 0, 0, 10, 10, Some(hwnd), None, Some(inst), None,
+    )?;
+    let dialog_edit = CreateWindowExW(
+        WINDOW_EX_STYLE(0), w!("EDIT"), None, WS_CHILD | WINDOW_STYLE(ES_AUTOHSCROLL as u32),
+        0, 0, 10, 10, Some(popup), Some(HMENU(3 as _)), Some(inst), None,
+    )?;
     let menu = CreateWindowExW(
         WS_EX_TOOLWINDOW, MENU, None, WS_POPUP, 0, 0, 10, 10, Some(hwnd), None, Some(inst), None,
     )?;
+    let menu_sub = CreateWindowExW(
+        WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, MENU, None, WS_POPUP, 0, 0, 10, 10, Some(hwnd), None, Some(inst), None,
+    )?;
+    // Let the popup's HRGN provide its complete rounded contour. DWM's own rounded frame can otherwise
+    // add a second, tighter corner stroke around the custom shape.
+    let custom_popup_corners = DWMWCP_DONOTROUND;
+    let _ = DwmSetWindowAttribute(popup, DWMWA_WINDOW_CORNER_PREFERENCE, &custom_popup_corners as *const _ as *const _, 4);
+    let no_popup_border: u32 = 0xFFFF_FFFE;
+    let _ = DwmSetWindowAttribute(popup, DWMWA_BORDER_COLOR, &no_popup_border as *const _ as *const _, 4);
+    let _ = DwmSetWindowAttribute(engine_popup, DWMWA_WINDOW_CORNER_PREFERENCE, &custom_popup_corners as *const _ as *const _, 4);
+    let _ = DwmSetWindowAttribute(engine_popup, DWMWA_BORDER_COLOR, &no_popup_border as *const _ as *const _, 4);
     let round = DWMWCP_ROUND;
-    for w in [popup, menu] {
-        let _ = DwmSetWindowAttribute(w, DWMWA_WINDOW_CORNER_PREFERENCE, &round as *const _ as *const _, 4);
-    }
-    let app = App::new(hwnd, edit, popup, menu, dir, private, GetDpiForWindow(hwnd));
+    let _ = DwmSetWindowAttribute(menu, DWMWA_WINDOW_CORNER_PREFERENCE, &round as *const _ as *const _, 4);
+    let _ = DwmSetWindowAttribute(menu_sub, DWMWA_WINDOW_CORNER_PREFERENCE, &round as *const _ as *const _, 4);
+    let app = App::new(hwnd, edit, dialog_edit, popup, engine_popup, menu, menu_sub, dir, private, GetDpiForWindow(hwnd));
     APP.set(Some(app));
     // A tab has to exist first: ShowWindow triggers WM_SIZE immediately.
     APP.with_borrow_mut(|a| a.as_mut().unwrap().start(url));
@@ -250,27 +269,89 @@ unsafe fn pre_translate(m: &MSG, hwnd: HWND, edit: HWND) -> bool {
     // Ctrl+Backspace deletes one word in every input box. The Win32 EDIT control would insert a box character
     // instead.
     let down = |k: VIRTUAL_KEY| GetKeyState(k.0 as i32) < 0;
+    let dialog_edit = APP.with_borrow(|a| a.as_ref().map_or(HWND::default(), App::newtab_dialog_edit));
+    if m.message == WM_MOUSEWHEEL {
+        let (picker, open) = APP.with_borrow(|a| a.as_ref().map_or((HWND::default(), false), |a| (a.engine_picker_window(), a.engine_picker_is_open())));
+        if open {
+            let mut r = RECT::default();
+            if IsWindowVisible(picker).as_bool() && GetWindowRect(picker, &mut r).is_ok()
+                && m.pt.x >= r.left && m.pt.x < r.right && m.pt.y >= r.top && m.pt.y < r.bottom
+            {
+                let delta = ((m.wParam.0 >> 16) & 0xffff) as u16 as i16 as i32;
+                dispatch(Ev::EnginePickerWheel(delta));
+                return true;
+            }
+        }
+    }
+    let address_edit = m.hwnd == edit || m.hwnd == dialog_edit;
     if m.message == WM_KEYDOWN && m.wParam.0 == VK_BACK.0 as usize && down(VK_CONTROL) && !down(VK_MENU) && is_edit(m.hwnd) {
         delete_word(m.hwnd);
         return true;
     }
     // The search box of the bookmark page; other input boxes have no number of their own.
-    let seek = m.hwnd != edit && GetDlgCtrlID(m.hwnd) == app::SEEK_ID && is_edit(m.hwnd);
+    let seek = !address_edit && GetDlgCtrlID(m.hwnd) == app::SEEK_ID && is_edit(m.hwnd);
+    let arc_name_edit = APP.with_borrow(|a| a.as_ref().map_or(HWND::default(), App::arc_name_edit));
+    if m.hwnd == arc_name_edit && matches!(m.message, WM_CHAR | WM_IME_CHAR) {
+        let replace = APP.with_borrow(|a| {
+            a.as_ref().is_some_and(App::arc_inline_replace_pending)
+        });
+        let ch = m.wParam.0 as u16;
+        if replace && (ch >= 0x20 || ch == VK_BACK.0) {
+            dispatch(Ev::ArcRenameTyping);
+            let _ = SetWindowTextW(m.hwnd, w!(""));
+            let parent = GetParent(m.hwnd).unwrap_or(hwnd);
+            let _ = InvalidateRect(Some(parent), None, false);
+            let _ = UpdateWindow(parent);
+            if m.message == WM_CHAR {
+                SendMessageW(m.hwnd, WM_CHAR, Some(m.wParam), Some(m.lParam));
+                let _ = InvalidateRect(Some(m.hwnd), None, false);
+                let _ = UpdateWindow(m.hwnd);
+                return true;
+            }
+            let _ = InvalidateRect(Some(m.hwnd), None, false);
+            let _ = UpdateWindow(m.hwnd);
+        }
+        return false;
+    }
     // Enter and Esc in a dialog's input box apply to the dialog, not to the box.
     let key = VIRTUAL_KEY(m.wParam.0 as u16);
-    if m.message == WM_KEYDOWN && m.hwnd != edit && !seek && matches!(key, VK_RETURN | VK_ESCAPE) && is_edit(m.hwnd) {
+    if m.message == WM_KEYDOWN && m.hwnd == arc_name_edit {
+        match key {
+            VK_RETURN => dispatch(Ev::ArcRenameCommit),
+            VK_ESCAPE => dispatch(Ev::ArcRenameCancel),
+            _ => {
+                let replace = APP.with_borrow(|a| {
+                    a.as_ref().is_some_and(App::arc_inline_replace_pending)
+                });
+                let clipboard_edit = down(VK_CONTROL) && matches!(key, VK_V | VK_X);
+                let delete = key == VK_DELETE;
+                if replace && (clipboard_edit || delete) {
+                    dispatch(Ev::ArcRenameTyping);
+                    SendMessageW(
+                        m.hwnd,
+                        0x00B1,
+                        Some(WPARAM(0)),
+                        Some(LPARAM(-1)),
+                    );
+                }
+                return false;
+            }
+        }
+        return true;
+    }
+    if m.message == WM_KEYDOWN && !address_edit && !seek && matches!(key, VK_RETURN | VK_ESCAPE) && is_edit(m.hwnd) {
         dispatch(Ev::PopKey(key.0));
         return true;
     }
-    if m.hwnd != hwnd && m.hwnd != edit && !seek {
+    if m.hwnd != hwnd && !address_edit && !seek {
         return false;
     }
-    if m.message == WM_LBUTTONDOWN && m.hwnd == edit && GetFocus() != edit {
-        dispatch(Ev::Cmd(app::Cmd::FocusUrl));
+    if m.message == WM_LBUTTONDOWN && address_edit && GetFocus() != m.hwnd {
+        let _ = SetFocus(Some(m.hwnd));
         return true;
     }
     // The address box's right-click menu is drawn by Gennium itself.
-    if m.hwnd == edit && (m.message == WM_RBUTTONDOWN || m.message == WM_RBUTTONUP) {
+    if address_edit && (m.message == WM_RBUTTONDOWN || m.message == WM_RBUTTONUP) {
         if m.message == WM_RBUTTONUP {
             dispatch(Ev::EditMenu);
         }
@@ -284,7 +365,7 @@ unsafe fn pre_translate(m: &MSG, hwnd: HWND, edit: HWND) -> bool {
         dispatch(Ev::Cmd(c));
         return true;
     }
-    if m.hwnd != edit && m.message == WM_KEYDOWN {
+    if !address_edit && m.message == WM_KEYDOWN {
         let ctrl = down(VK_CONTROL);
         let ev = match key {
             VK_F if ctrl => Ev::SeekFocus,
@@ -302,11 +383,11 @@ unsafe fn pre_translate(m: &MSG, hwnd: HWND, edit: HWND) -> bool {
         dispatch(ev);
         return true;
     }
-    if m.hwnd == edit {
+    if address_edit {
         // Ctrl+A: select all text in the address box. The Win32 EDIT control does not do this by itself, so we
         // send EM_SETSEL(0, -1) manually.
         if VIRTUAL_KEY(vk) == VK_A && GetKeyState(VK_CONTROL.0 as i32) < 0 {
-            SendMessageW(edit, 0x00B1 /* EM_SETSEL */, Some(WPARAM(0)), Some(LPARAM(-1)));
+            SendMessageW(m.hwnd, 0x00B1 /* EM_SETSEL */, Some(WPARAM(0)), Some(LPARAM(-1)));
             return true;
         }
         if VIRTUAL_KEY(vk) == VK_V && GetKeyState(VK_CONTROL.0 as i32) < 0 && GetKeyState(VK_SHIFT.0 as i32) < 0 {
@@ -471,6 +552,9 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         app::WM_EXT => dispatch(Ev::ExtMsg),
         app::WM_TRANSLATE => dispatch(Ev::TrMsg),
         app::WM_MEDIA => dispatch(Ev::MediaMsg),
+        app::WM_LB => dispatch(Ev::LbMsg),
+        app::WM_SUGGEST => dispatch(Ev::SuggestMsg),
+        app::WM_TORRENT => dispatch(Ev::DlTick),
         app::WM_NOTE => dispatch(note::from_window(wp.0, lp.0)),
         app::WM_UPDATE => dispatch(Ev::Update),
         WM_KEYDOWN => dispatch(Ev::Key(wp.0 as u16)),
@@ -488,6 +572,11 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         }
         WM_ERASEBKGND => return LRESULT(1),
         WM_CTLCOLOREDIT => return edit_colors(hwnd, msg, wp, lp),
+        WM_COMMAND if lp.0 != 0 && (wp.0 & 0xffff) as i32 == app::ARC_NAME_ID => {
+            if (wp.0 >> 16) as u32 == EN_KILLFOCUS {
+                dispatch(Ev::ArcRenameCommit);
+            }
+        }
         WM_COMMAND if lp.0 != 0 => {
             let code = (wp.0 >> 16) as u32;
             if code == EN_CHANGE {
@@ -500,6 +589,7 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                     }
                 }
                 EN_CHANGE if !SETTING_TEXT.get() => dispatch(Ev::UrlTyped),
+                EN_SETFOCUS => dispatch(Ev::UrlFocus),
                 EN_KILLFOCUS => dispatch(Ev::UrlBlur),
                 _ => {}
             }
@@ -568,6 +658,14 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             let (x, y) = at_xy(hwnd, lp);
             dispatch(Ev::MouseDown(x, y, 2));
         }
+        WM_SETCURSOR if lp.0 as u16 as u32 == HTCLIENT => {
+            let resize = APP.with(|a| a.try_borrow().ok().and_then(|a| a.as_ref().map(|a| a.downloads_resize_cursor()))).unwrap_or(false);
+            if resize {
+                SetCursor(LoadCursorW(None, IDC_SIZEWE).ok());
+                return LRESULT(1);
+            }
+            return DefWindowProcW(hwnd, msg, wp, lp);
+        }
         WM_MOUSEMOVE => {
             let mut t = TRACKMOUSEEVENT {
                 cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0,
@@ -577,7 +675,10 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             dispatch(Ev::MouseMove(x, y, wp.0 & 1 != 0));
         }
         WM_MOUSELEAVE => dispatch(Ev::MouseLeave),
-        WM_MOUSEWHEEL => dispatch(Ev::Wheel((wp.0 >> 16) as i16 as i32)),
+        WM_MOUSEWHEEL => {
+            let (x, y) = client_xy(hwnd, lp);
+            dispatch(Ev::WheelAt((wp.0 >> 16) as i16 as i32, x, y));
+        }
         // Windows tells the parent window when a mouse button is pressed over a web page.
         WM_PARENTNOTIFY if wp.0 & 0xffff == WM_XBUTTONDOWN as usize && (wp.0 >> 16) & 1 != 0 => {
             let (x, y) = at_xy(hwnd, lp);
@@ -618,6 +719,31 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
     LRESULT(0)
 }
 
+fn popup_dialog_open() -> Option<bool> {
+    APP.with(|a| a.try_borrow().ok().map(|a| a.as_ref().is_some_and(App::newtab_dialog_open)))
+}
+
+fn popup_state(hwnd: HWND) -> Option<(bool, bool, bool, bool)> {
+    APP.with(|a| {
+        a.try_borrow().ok().map(|a| a.as_ref().map_or((false, false, false, false), |a| (
+            hwnd == a.engine_picker_window(),
+            a.newtab_dialog_open(),
+            a.engine_picker_is_open(),
+            a.should_keep_newtab_on_deactivate(),
+        )))
+    })
+}
+
+fn popup_engine_row(hwnd: HWND, y: i32) -> Option<usize> {
+    APP.with(|a| {
+        a.try_borrow().ok().and_then(|a| {
+            a.as_ref().and_then(|a| {
+                if hwnd == a.engine_picker_window() { a.engine_picker_row_at(y) } else { None }
+            })
+        })
+    })
+}
+
 unsafe extern "system" fn popup_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_PAINT => {
@@ -626,7 +752,8 @@ unsafe extern "system" fn popup_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
             APP.with(|a| {
                 if let Ok(a) = a.try_borrow() {
                     if let Some(a) = a.as_ref() {
-                        a.paint_suggest(dc);
+                        if hwnd == a.engine_picker_window() { a.paint_engine_picker(dc); }
+                        else { a.paint_suggest(dc); }
                     }
                 }
             });
@@ -634,10 +761,56 @@ unsafe extern "system" fn popup_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
             LRESULT(0)
         }
         WM_ERASEBKGND => LRESULT(1),
-        WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
+        WM_CTLCOLOREDIT => return edit_colors(hwnd, msg, wp, lp),
+        WM_MOUSEACTIVATE => {
+            let dialog = popup_dialog_open().unwrap_or(false);
+            let engine_picker = popup_state(hwnd).is_some_and(|s| s.0);
+            LRESULT(if engine_picker || !dialog { MA_NOACTIVATE as isize } else { MA_ACTIVATE as isize })
+        }
+        WM_ACTIVATE if wp.0 & 0xffff == WA_INACTIVE as usize => {
+            if let Some((engine_picker, dialog, picker_open, keep)) = popup_state(hwnd) {
+                if engine_picker { dispatch(Ev::EnginePickerHover(None)); }
+                else if dialog {
+                    if !keep {
+                        if picker_open { dispatch(Ev::UrlEsc); } else { dispatch(Ev::DialogClose); }
+                    }
+                }
+            }
+            DefWindowProcW(hwnd, msg, wp, lp)
+        }
         WM_SHOWWINDOW if lp.0 == SW_PARENTOPENING.0 as isize => LRESULT(0), // suggestions do not come back
         WM_LBUTTONDOWN => {
-            dispatch(Ev::SuggestClick(xy(lp).1));
+            let (x, y) = xy(lp);
+            let engine_picker = popup_state(hwnd).is_some_and(|s| s.0);
+            if engine_picker {
+                let row = popup_engine_row(hwnd, y);
+                if let Some(row) = row { dispatch(Ev::EnginePickerClick(row)); }
+            } else if let Some(dialog) = popup_dialog_open() {
+                if dialog { dispatch(Ev::DialogClick(x, y)); } else { dispatch(Ev::SuggestClick(y)); }
+            }
+            LRESULT(0)
+        }
+        WM_MOUSEMOVE if popup_state(hwnd).is_some_and(|s| s.0) => {
+            let (_, y) = xy(lp);
+            let row = popup_engine_row(hwnd, y);
+            dispatch(Ev::EnginePickerHover(row));
+            let mut track = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
+            let _ = TrackMouseEvent(&mut track);
+            LRESULT(0)
+        }
+        WM_MOUSELEAVE if popup_state(hwnd).is_some_and(|s| s.0) => {
+            dispatch(Ev::EnginePickerHover(None));
+            LRESULT(0)
+        }
+        WM_MOUSEWHEEL if popup_state(hwnd).is_some_and(|s| s.0) => {
+            let delta = ((wp.0 >> 16) & 0xffff) as u16 as i16 as i32;
+            dispatch(Ev::EnginePickerWheel(delta));
+            LRESULT(0)
+        }
+        WM_COMMAND if lp.0 != 0 && (wp.0 >> 16) as u32 == EN_CHANGE && !SETTING_TEXT.get() => {
+            edit_side(HWND(lp.0 as _));
+            let dialog = popup_dialog_open().unwrap_or(false);
+            if dialog { dispatch(Ev::UrlTyped); }
             LRESULT(0)
         }
         _ => DefWindowProcW(hwnd, msg, wp, lp),
@@ -653,6 +826,13 @@ unsafe fn edit_colors(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     }
     let dc = HDC(wp.0 as _);
     SetTextColor(dc, fg);
+    if GetDlgCtrlID(HWND(lp.0 as _)) == app::ARC_NAME_ID {
+        let (row_bg, row_brush) = app::ARC_INLINE_EDIT_COLORS.get();
+        if !row_brush.is_invalid() {
+            SetBkColor(dc, row_bg);
+            return LRESULT(row_brush.0 as isize);
+        }
+    }
     SetBkColor(dc, bg);
     LRESULT(brush.0 as isize)
 }
@@ -665,7 +845,7 @@ unsafe extern "system" fn menu_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             APP.with(|a| {
                 if let Ok(mut a) = a.try_borrow_mut() {
                     if let Some(a) = a.as_mut() {
-                        a.paint_pop(dc);
+                        a.paint_menu_window(hwnd, dc);
                     }
                 }
             });
@@ -674,20 +854,24 @@ unsafe extern "system" fn menu_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         WM_ERASEBKGND => return LRESULT(1),
         WM_CTLCOLOREDIT => return edit_colors(hwnd, msg, wp, lp),
         WM_MOUSEMOVE => {
-            let (x, y) = at_xy(hwnd, lp);
+            let mut cursor = POINT::default();
+            let _ = GetCursorPos(&mut cursor);
+            let (x, y) = APP.with(|a| a.try_borrow().ok().and_then(|a| a.as_ref().map(|a| a.menu_parent_xy(cursor.x, cursor.y))).unwrap_or((0, 0)));
             dispatch(Ev::PopMove(x, y));
         }
         WM_COMMAND if lp.0 != 0 && (wp.0 >> 16) as u32 == EN_CHANGE => edit_side(HWND(lp.0 as _)),
         WM_LBUTTONUP => {
-            let (x, y) = at_xy(hwnd, lp);
+            let mut cursor = POINT::default();
+            let _ = GetCursorPos(&mut cursor);
+            let (x, y) = APP.with(|a| a.try_borrow().ok().and_then(|a| a.as_ref().map(|a| a.menu_parent_xy(cursor.x, cursor.y))).unwrap_or((0, 0)));
             dispatch(Ev::PopClick(x, y));
         }
         WM_LBUTTONDOWN | WM_RBUTTONDOWN => {
             // With the mouse captured, a click outside the menu closes it (like a native Windows menu).
-            let (x, y) = at_xy(hwnd, lp);
-            let mut rc = RECT::default();
-            let _ = GetClientRect(hwnd, &mut rc);
-            if x < 0 || y < 0 || x >= rc.right || y >= rc.bottom {
+            let mut cursor = POINT::default();
+            let _ = GetCursorPos(&mut cursor);
+            let keep_open = APP.with(|a| a.try_borrow().ok().and_then(|a| a.as_ref().map(|a| a.menu_capture_contains(cursor.x, cursor.y))).unwrap_or(false));
+            if !keep_open {
                 dispatch(Ev::PopKey(VK_ESCAPE.0));
             }
         }
@@ -913,6 +1097,10 @@ pub fn pick_folder(owner: HWND, title: &str) -> windows::core::Result<Option<Pat
 /// Dialog for choosing a `.crx` extension file to install manually.
 pub fn pick_crx(owner: HWND) -> Option<PathBuf> {
     pick_file(owner, lang::tr("Pilih berkas ekstensi (.crx)"), "Ekstensi Chrome (.crx)\0*.crx\0\0")
+}
+
+pub fn pick_torrent(owner: HWND) -> Option<PathBuf> {
+    pick_file(owner, "Open a BitTorrent file", "BitTorrent files (*.torrent)\0*.torrent\0All files (*.*)\0*.*\0\0")
 }
 
 pub fn pick_data(owner: HWND) -> Option<PathBuf> {

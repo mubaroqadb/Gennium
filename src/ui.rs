@@ -1,6 +1,8 @@
 //! Everything visible: toolbar, start page, settings, lists, menus, and dialogs. There are no native Windows
 //! widgets here except the address box.
 use super::*;
+#[path = "arc.rs"]
+pub(super) mod arc;
 use crate::orbs::{self, Orb};
 
 /// `group` marker on the Rename popup that means "create a new profile" instead of renaming a group.
@@ -180,6 +182,11 @@ const EDGE: i32 = 5;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Look {
+    ArcQuick,
+    ArcTile,
+    ArcControl,
+    ArcPermission,
+    ArcMetric,
     Row,
     /// How much memory is in use, with a bar.
     Gauge,
@@ -271,8 +278,17 @@ pub struct Pop {
     tag: u8,
     w: i32,
     h: i32,
+    base_w: i32,
+    folder_palette: Option<FolderPalette>,
     /// DPI and fonts for a menu that would otherwise be taller than the screen.
     small: Option<(i32, Fonts)>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct FolderPalette {
+    id: u64,
+    row: usize,
+    hover: i32,
 }
 
 pub fn lerp(a: u32, b: u32, t: f32) -> u32 {
@@ -297,13 +313,13 @@ pub(super) fn inset(r: &RECT, d: i32) -> RECT {
     RECT { left: r.left + d, top: r.top + d, right: r.right - d, bottom: r.bottom - d }
 }
 
-pub(super) const TOGGLES: usize = 20;
+pub(super) const TOGGLES: usize = 23;
 
 /// Every switch in the settings, in the order of the numbers used by `toggle_row`.
 pub(super) fn toggles(s: &Settings) -> [bool; TOGGLES] {
     [
         s.adblock, s.bookmark_bar, s.restore, s.live_wall, s.updates, s.side_tabs, s.ram_cache, s.https_first, s.bar_home, s.side_slim, s.compact, s.mark_icons,
-        s.no_autoplay, s.ask_dl, !s.no_gpu, s.web_dark, s.plain_icons, !s.no_notes, !s.no_complete, s.warn_sites,
+        s.no_autoplay, s.ask_dl, !s.no_gpu, s.web_dark, s.plain_icons, !s.no_notes, !s.no_complete, s.warn_sites, s.dl_sidebar_default, s.torrent_links, s.open_new_downloads,
     ]
 }
 
@@ -463,7 +479,7 @@ impl App {
             self.meters = (now, sizes);
         }
     }
-    fn memory_label(&self) -> String {
+    pub(super) fn memory_label(&self) -> String {
         match &self.doused {
             Some((_, Some(mb), _)) if *mb > 0 => format!("−{mb} MB"),
             Some((_, Some(_), _)) => tr("Sudah hemat").into(),
@@ -471,7 +487,7 @@ impl App {
             None => format!("{} MB", self.mem_total()),
         }
     }
-    fn carbon_label(&self) -> String {
+    pub(super) fn carbon_label(&self) -> String {
         format!("{} CO₂", carbon::weight(self.carbon.today().0))
     }
     /// Width of the toolbar's right end: menu, additional buttons, memory meter, and carbon footprint.
@@ -479,7 +495,7 @@ impl App {
         self.s(44) + self.extra_tools(w).len() as i32 * self.s(37) + self.meters_w(w)
     }
     /// Whether the address bar shows the media button.
-    fn has_media(&self) -> bool {
+    pub(super) fn has_media(&self) -> bool {
         let t = &self.tabs[self.active];
         t.page == Page::Web && self.tool(MEDIA) && !t.media.is_empty()
     }
@@ -490,14 +506,18 @@ impl App {
         self.s(8 + 30 * n)
     }
 
-    pub(super) fn omni_rect(&self, w: i32) -> RECT {
+    pub(super) fn omni_rect(&self, whole_w: i32) -> RECT {
+        if self.set.arc.enabled { return self.arc_address(whole_w); }
         let x = self.omni_x();
-        let w = self.bar_w(w);
-        rect(x, self.tool_y(), (w - x - self.tail_w(w) - self.s(10) - self.dl_pill_w(w) - self.ext_w()).max(self.s(60)), self.s(34))
+        let bw = self.bar_w(whole_w);
+        let w = (bw - x - self.tail_w(bw) - self.s(10) - self.dl_pill_w(bw) - self.ext_w()).max(self.s(60));
+        let h = self.s(31);
+        let y = self.tool_y() + (self.s(34) - h) / 2;
+        rect(x, y, w, h)
     }
 
     /// Color of the comet that stands for memory use: green while there is room, red near the limit.
-    fn comet(&self) -> u32 {
+    pub(super) fn comet(&self) -> u32 {
         let heat = self.heat();
         let hot = if heat > 0.5 { lerp(0xffa63a, 0xff3b4e, heat * 2.0 - 1.0) } else { lerp(0x3cc98a, 0xffa63a, heat * 2.0) };
         // Bright colors disappear on a light bar.
@@ -658,7 +678,8 @@ impl App {
     /// a thin line between them.
     pub(super) fn row_card(&self, c: &Canvas, r: RECT, title: &str, sub: &str, end: i32, g: f32) {
         let k = self.col();
-        let s = |v: i32| self.s(v);
+        let dpi = self.dpi;
+        let s = move |v: i32| v * dpi / 96;
         let (rad, w) = (s(16), r.right - r.left);
         if self.flat.get() {
             // In the settings: straight on the page, with a thin line between rows that touch.
@@ -771,8 +792,12 @@ impl App {
         }
         let web = self.tabs[self.active].shown;
         let top = self.chrome_h();
-        let h = if web { top } else { r.bottom };
+        let h = if web && !self.downloads_sidebar { top } else { r.bottom };
         if h == 0 {
+            if self.set.arc.enabled {
+                self.hits.clear();
+                self.paint_arc(dc,r,0);
+            }
             return;
         }
         let buf = Surface::new(dc, r.right, h);
@@ -818,10 +843,15 @@ impl App {
             self.hits.iter_mut().for_each(|(r, _)| r.top = r.top.max(top));
             self.paint_chrome(&buf, r.right);
         }
-        if side > 0 {
+        if self.set.arc.enabled {
+            self.paint_arc(if web && !self.downloads_sidebar { dc } else { buf.dc }, r, top);
+        } else if side > 0 {
             let bar = Surface::new(dc, side, r.bottom - top);
             self.paint_side(&bar, top);
-            bar.copy_to(if web { dc } else { buf.dc }, side_x(0, side, r.right), top);
+            bar.copy_to(if web && !self.downloads_sidebar { dc } else { buf.dc }, side_x(0, side, r.right), top);
+        }
+        if self.downloads_sidebar {
+            self.paint_download_sidebar(&buf, top);
         }
         buf.copy_to(dc, 0, 0);
         if self.scroll > self.scroll_max {
@@ -829,6 +859,451 @@ impl App {
             self.scroll = self.scroll_max;
             post(Ev::Anim);
         }
+    }
+
+    pub(super) fn paint_download_sidebar(&mut self, whole: &Surface, top: i32) {
+        let width = self.download_panel_w(whole.w);
+        let panel_x = self.download_panel_x(whole.w);
+        let height = (whole.h - top).max(0);
+        if width <= 0 || height <= 0 { return; }
+        let pane = Surface::new(whole.dc, width, height);
+        let c = Canvas::new(&pane);
+        let k = self.col();
+        let dpi = self.dpi;
+        let s = move |v: i32| v * dpi / 96;
+        let resizing = self.hover == Some(Hit::DownloadsResize) || self.pressed == Some(Hit::DownloadsResize);
+        c.fill(&rect(0, 0, width, height), k.bar);
+        let border_x = if panel_x == 0 {
+            width - s(if resizing { 2 } else { 1 })
+        } else {
+            0
+        };
+        c.fill(&rect(border_x, 0, s(if resizing { 2 } else { 1 }), height), if resizing { self.ac() } else { k.hover });
+        let switcher = rect(s(10), s(10), width - s(20), s(38));
+        c.round(&switcher, s(9), op(k.field));
+        c.ring(&switcher, s(9), s(1), op(k.hover), op(k.hover));
+        let tab_inner_w = ((switcher.right - switcher.left - s(8)) / 3).max(1);
+        let all_downloads = self.sidebar_downloads();
+        let has_active_dl = all_downloads.iter().any(|item| item.4 < 2);
+        let has_lb_notice = self.yt_notice.is_some();
+        for (i, (label, icon, dot)) in [
+            ("Capture", "\u{E7C1}", None),
+            ("FMD", "\u{E945}", has_lb_notice.then_some(0xF59E0B)),
+            ("Library", "\u{E8F1}", has_active_dl.then_some(self.ac())),
+        ].into_iter().enumerate() {
+            let x = switcher.left + s(4) + i as i32 * tab_inner_w;
+            let r = rect(x, switcher.top + s(4), tab_inner_w - s(2), s(30));
+            let active = self.downloads_tab == i as u8;
+            c.round(&r, s(7), if active { op(self.ac()) } else { op(k.field) });
+            let icon_col = if active { self.on_grad() } else { k.dim };
+            let text_col = if active { self.on_grad() } else { k.text };
+            let iw = s(18);
+            let label_x = r.left + s(8) + iw;
+            c.text(icon, &rect(r.left + s(6), r.top, iw, r.bottom - r.top), &self.fonts.icon, icon_col, CENTER);
+            c.text(label, &rect(label_x, r.top, (r.right - label_x - s(8)).max(1), r.bottom - r.top), &self.fonts.small, text_col, LEFT);
+            if let Some(col) = dot {
+                c.round(&rect(r.right - s(13), (r.top + r.bottom) / 2 - s(3), s(6), s(6)), s(3), op(col));
+            }
+            self.hits.push((rect(panel_x + r.left, top + r.top, r.right - r.left, r.bottom - r.top), Hit::DownloadsTab(i as u8)));
+        }
+
+        let category = if self.downloads_tab == 1 { self.downloads_category[1] } else { self.downloads_category[0] } as usize;
+        let category_names = ["AUDIO", "VIDEO", "IMAGES", "OTHERS"];
+        let category_icons = ["\u{E8D6}", "\u{E768}", "\u{E8B9}", "\u{E8B7}"];
+        let all_downloads = (self.downloads_tab == 2).then_some(all_downloads);
+        let notice_h = if self.downloads_tab == 1 && self.yt_notice.is_some() { s(34) } else { 0 };
+        if self.downloads_tab == 1 {
+            if let Some(msg) = &self.yt_notice {
+                let nr = rect(s(10), s(56), width - s(20), s(28));
+                c.round(&nr, s(7), op(lerp(k.field, self.ac(), 0.2)));
+                c.ring(&nr, s(7), s(1), op(self.ac()), op(self.ac()));
+                c.text(msg, &rect(nr.left + s(10), nr.top, nr.right - nr.left - s(20), nr.bottom - nr.top), &self.fonts.tiny, k.text, LEFT);
+            }
+        }
+        let cat_top = s(58) + notice_h;
+        if self.downloads_tab < 2 {
+            let (count, selected_count) = if self.downloads_tab == 0 {
+                let items: Vec<_> = self.tabs[self.active].media.iter().filter(|m| m.kind.sidebar_index() == category).collect();
+                (items.len(), items.iter().filter(|m| self.capture_selected.contains(&m.canonical)).count())
+            } else {
+                let items: Vec<_> = self.yt_formats.iter().filter(|m| m.category.sidebar_index() == category).collect();
+                let url = self.yt_url.clone();
+                (items.len(), items.iter().filter(|m| self.yt_selected.contains(&ytdlp_key(&url, m))).count())
+            };
+            let name = category_names[category];
+            c.text(&format!("{name} ({count})"), &rect(s(14), cat_top, width - s(156), s(28)), &self.fonts.small, k.dim, LEFT);
+            let mut tool_x = width - s(138);
+            if self.downloads_tab == 0 {
+                let toggle = rect(tool_x, cat_top, s(27), s(26));
+                let on = self.capture_enabled[category];
+                c.round(&toggle, s(6), if on { op(self.ac()) } else { op(k.field) });
+                c.ring(&toggle, s(6), s(1), if on { op(self.ac()) } else { op(k.hover) }, if on { op(self.ac()) } else { op(k.hover) });
+                c.text("\u{E714}", &toggle, &self.fonts.icon, if on { self.on_grad() } else { k.dim }, CENTER);
+                self.hits.push((rect(panel_x + toggle.left, top + toggle.top, s(27), s(26)), Hit::DownloadsCaptureToggle));
+                tool_x += s(31);
+            }
+            if category < 3 {
+                for (grid, icon) in [(false, "\u{E8A5}"), (true, "\u{E80A}")] {
+                    let r = rect(tool_x, cat_top, s(28), s(26));
+                    let selected = self.downloads_grid[self.downloads_tab as usize] == grid;
+                    c.round(&r, s(6), if selected { op(k.field) } else { op(k.bar) });
+                    c.ring(&r, s(6), s(1), if selected { op(self.ac()) } else { op(k.hover) }, if selected { op(self.ac()) } else { op(k.hover) });
+                    c.text(icon, &r, &self.fonts.icon, if selected { self.ac() } else { k.dim }, CENTER);
+                    self.hits.push((rect(panel_x + r.left, top + r.top, r.right - r.left, r.bottom - r.top), Hit::DownloadsView(grid)));
+                    tool_x += s(31);
+                }
+            }
+            let all = rect(tool_x, cat_top, s(28), s(26));
+            c.round(&all, s(6), if selected_count > 0 { op(self.ac()) } else { op(k.field) });
+            c.text("\u{E74D}", &all, &self.fonts.icon, if selected_count > 0 { self.on_grad() } else { k.dim }, CENTER);
+            self.hits.push((rect(panel_x + all.left, top + all.top, all.right - all.left, all.bottom - all.top), Hit::DownloadsClearSelect));
+
+            let cats_y = cat_top + s(32);
+            let gap = s(5);
+            let cat_w = ((width - s(24) - gap * 3) / 4).max(1);
+            for i in 0..4 {
+                let r = rect(s(12) + i as i32 * (cat_w + gap), cats_y, cat_w, s(62));
+                let active = i == category;
+                c.round(&r, s(9), if active { op(self.ac()) } else { op(k.field) });
+                c.ring(&r, s(9), s(1), if active { op(self.ac()) } else { op(k.hover) }, if active { op(self.ac()) } else { op(k.hover) });
+                c.text(category_icons[i], &rect(r.left, r.top + s(8), r.right - r.left, s(26)), &self.fonts.icon, if active { self.on_grad() } else { k.dim }, CENTER);
+                c.text(category_names[i], &rect(r.left + s(2), r.top + s(36), r.right - r.left - s(4), s(18)), &self.fonts.tiny, if active { self.on_grad() } else { k.dim }, CENTER);
+                self.hits.push((rect(panel_x + r.left, top + r.top, r.right - r.left, r.bottom - r.top), Hit::DownloadsCategory(i as u8)));
+            }
+        } else {
+            let all_downloads = all_downloads.as_ref().cloned().unwrap_or_default();
+            let active_count = all_downloads.iter().filter(|item| item.4 < 2).count();
+            let history_count = all_downloads.len().saturating_sub(active_count);
+            c.text("DOWNLOADS", &rect(s(14), cat_top, width - s(148), s(28)), &self.fonts.small, k.dim, LEFT);
+            let add = rect(width - s(130), cat_top, s(30), s(28));
+            c.round(&add, s(6), op(k.field));
+            c.ring(&add, s(6), s(1), op(k.hover), op(k.hover));
+            c.text("\u{E710}", &add, &self.fonts.icon, self.ac(), CENTER);
+            self.hits.push((rect(panel_x + add.left, top + add.top, add.right-add.left, add.bottom-add.top), Hit::TorrentAdd));
+            let choose = rect(width - s(94), cat_top, s(30), s(28));
+            c.round(&choose, s(6), op(k.field));
+            c.ring(&choose, s(6), s(1), op(k.hover), op(k.hover));
+            c.text("\u{E8B7}", &choose, &self.fonts.icon, self.ac(), CENTER);
+            self.hits.push((rect(panel_x + choose.left, top + choose.top, choose.right - choose.left, choose.bottom - choose.top), Hit::DownloadsChoosePath));
+            let clear = rect(width - s(58), cat_top, s(30), s(28));
+            c.round(&clear, s(6), if self.downloads_history { op(k.field) } else { op(k.bar) });
+            c.text("\u{E74D}", &clear, &self.fonts.icon, if self.downloads_history { k.dim } else { k.bar }, CENTER);
+            if self.downloads_history {
+                self.hits.push((rect(panel_x + clear.left, top + clear.top, clear.right - clear.left, clear.bottom - clear.top), Hit::DownloadsClear));
+            }
+            let sub_y = cat_top + s(34);
+            let sub_w = (width - s(28)) / 2;
+            for (i, (label, history)) in [("Active", false), ("History", true)].into_iter().enumerate() {
+                let r = rect(s(14) + i as i32 * sub_w, sub_y, sub_w - s(4), s(32));
+                let active = self.downloads_history == history;
+                c.round(&r, s(7), if active { op(self.ac()) } else { op(k.field) });
+                c.ring(&r, s(7), s(1), if active { op(self.ac()) } else { op(k.hover) }, if active { op(self.ac()) } else { op(k.hover) });
+                let count = if history { history_count } else { active_count };
+                c.text(&format!("{label} ({count})"), &r, &self.fonts.small, if active { self.on_grad() } else { k.text }, CENTER);
+                self.hits.push((rect(panel_x + r.left, top + r.top, r.right - r.left, r.bottom - r.top), Hit::DownloadsHistory(history)));
+            }
+        }
+
+        let footer_h = s(50);
+        let footer_y = (height - footer_h).max(s(200));
+        let list_top = if self.downloads_tab == 2 { cat_top + s(76) } else { cat_top + s(106) };
+        let list_h = (footer_y - list_top).max(0);
+        let selected_cat = category;
+        if self.downloads_tab == 0 {
+            let items: Vec<_> = self.tabs[self.active].media.iter().enumerate()
+                .filter(|(_, item)| item.kind.sidebar_index() == selected_cat).map(|(i, item)| (i, item.clone())).collect();
+            if items.is_empty() {
+                let message = if self.capture_status.is_empty() { "Media found on this page will appear here." } else { &self.capture_status };
+                let cy = list_top + (list_h - s(72)).max(0) / 2;
+                c.text("\u{E714}", &rect(0, cy, width, s(34)), &self.fonts.big, k.dim, CENTER);
+                c.text(message, &rect(s(16), cy + s(40), (width - s(32)).max(1), s(28)), &self.fonts.ui, k.dim, CENTER);
+            } else if self.downloads_grid[0] && selected_cat != 3 {
+                let gap = s(6);
+                let cols = ((width - s(24) + gap) / s(96).max(1)).clamp(2, 6) as usize;
+                let cell_w = ((width - s(24) - gap * (cols as i32 - 1)) / cols as i32).max(1);
+                let thumb_side = (cell_w - s(8)).max(s(24));
+                let cell_h = thumb_side + s(44);
+                let rows_full = (list_h / cell_h.max(1)).max(1) as usize;
+                let rows_draw = ((list_h + cell_h - 1) / cell_h.max(1)).max(1) as usize;
+                let visible = rows_draw * cols;
+                let scroll = self.downloads_scroll.min(items.len().div_ceil(cols).saturating_sub(rows_full));
+                for (offset, (index, item)) in items.iter().skip(scroll * cols).take(visible).enumerate() {
+                    let x = s(12) + (offset % cols) as i32 * (cell_w + gap);
+                    let y = list_top + (offset / cols) as i32 * cell_h;
+                    let r = rect(x, y, cell_w, cell_h - gap);
+                    let selected = self.capture_selected.contains(&item.canonical);
+                    let thumb_rect = rect(r.left + s(4), r.top + s(4), thumb_side, thumb_side);
+                    c.round(&r, s(8), if selected { op(lerp(k.field, self.ac(), 0.25)) } else { op(k.field) });
+                    c.round(&thumb_rect, s(6), op(k.bar));
+                    let preview_url = if !item.thumbnail.is_empty() { &item.thumbnail } else if item.kind == crate::media::Kind::Image { &item.url } else { "" };
+                    let drew_thumb = if let Some(img) = self.media_thumb(preview_url) {
+                        c.image_fit_round(img, &thumb_rect, s(6));
+                        true
+                    } else { false };
+                    if !drew_thumb {
+                        c.text(category_icons[selected_cat], &thumb_rect, &self.fonts.icon, if selected { self.ac() } else { k.dim }, CENTER);
+                    }
+                    c.ring(&r, s(8), s(1), if selected { op(self.ac()) } else { op(k.hover) }, if selected { op(self.ac()) } else { op(k.hover) });
+                    c.text(&item.title, &rect(r.left + s(4), thumb_rect.bottom + s(3), cell_w - s(8), s(15)), &self.fonts.tiny, k.text, CENTER);
+                    let mut sub = item.badge().to_string();
+                    if !item.quality.is_empty() { sub = format!("{sub} · {}", item.quality); }
+                    if item.size > 0 { sub = format!("{sub} · {}", dl::size(item.size as f64)); }
+                    c.text(&sub, &rect(r.left + s(4), thumb_rect.bottom + s(18), cell_w - s(8), s(14)), &self.fonts.tiny, k.dim, CENTER);
+                    let hit_b = r.bottom.min(footer_y);
+                    if hit_b > r.top {
+                        self.hits.push((rect(panel_x + r.left, top + r.top, r.right-r.left, hit_b - r.top), Hit::CaptureSelect(*index)));
+                    }
+                }
+            } else {
+                let row_h = s(52).max(1);
+                let visible_full = (list_h / row_h) as usize;
+                let visible_draw = ((list_h + row_h - 1) / row_h) as usize;
+                let scroll = self.downloads_scroll.min(items.len().saturating_sub(visible_full));
+                for (row_index, (index, item)) in items.iter().skip(scroll).take(visible_draw).enumerate() {
+                    let y = list_top + row_index as i32 * row_h;
+                    let r = rect(s(12), y, width - s(24), row_h - s(5));
+                    let selected = self.capture_selected.contains(&item.canonical);
+                    c.round(&r, s(8), if selected { op(lerp(k.field, self.ac(), 0.2)) } else { op(k.field) });
+                    c.ring(&r, s(8), s(1), if selected { op(self.ac()) } else { op(k.hover) }, if selected { op(self.ac()) } else { op(k.hover) });
+                    let preview_url = if !item.thumbnail.is_empty() { &item.thumbnail } else if item.kind == crate::media::Kind::Image { &item.url } else { "" };
+                    let tr = rect(r.left + s(6), r.top + s(5), s(38), r.bottom - r.top - s(10));
+                    c.round(&tr, s(5), op(k.bar));
+                    if let Some(img) = self.media_thumb(preview_url) {
+                        c.image_fit_round(img, &tr, s(5));
+                    } else {
+                        c.text(category_icons[selected_cat], &tr, &self.fonts.icon, if selected { self.ac() } else { k.dim }, CENTER);
+                    }
+                    let text_left = tr.right + s(8);
+                    let text_w = (r.right - s(48) - text_left).max(s(24));
+                    c.text(&item.title, &rect(text_left, r.top + s(5), text_w, s(20)), &self.fonts.semi, k.text, LEFT);
+                    c.text(&format!("{}  ·  {}", item.badge(), item.display_label()), &rect(text_left, r.top + s(27), text_w, s(16)), &self.fonts.tiny, k.dim, LEFT);
+                    let save = rect(r.right - s(42), r.top + s(9), s(34), s(28));
+                    c.round(&save, s(6), op(self.ac()));
+                    c.text("\u{E896}", &save, &self.fonts.icon, self.on_grad(), CENTER);
+                    let hit_b = r.bottom.min(footer_y);
+                    if hit_b > r.top {
+                        self.hits.push((rect(panel_x + r.left, top + r.top, r.right-r.left, hit_b - r.top), Hit::CaptureSelect(*index)));
+                    }
+                    let save_b = save.bottom.min(footer_y);
+                    if save_b > save.top {
+                        self.hits.push((rect(panel_x + save.left, top + save.top, save.right-save.left, save_b - save.top), Hit::CaptureDownload(*index)));
+                    }
+                }
+            }
+        } else if self.downloads_tab == 1 {
+            let items: Vec<_> = self.yt_formats.iter().enumerate()
+                .filter(|(_, item)| item.category.sidebar_index() == selected_cat).map(|(i, item)| (i, item.clone())).collect();
+            if let Some((pct, label)) = self.yt_install_progress.clone() {
+                let card_w = (width - s(36)).clamp(s(160), s(320));
+                let card_h = s(86);
+                let cx = (width - card_w) / 2;
+                let cy = list_top + (list_h - card_h).max(0) / 2;
+                let card = rect(cx, cy, card_w, card_h);
+                c.round(&card, s(10), op(k.field));
+                c.ring(&card, s(10), s(1), op(k.hover), op(k.hover));
+                c.text("\u{E945}", &rect(card.left, card.top + s(10), card_w, s(22)), &self.fonts.icon, self.ac(), CENTER);
+                c.text(&label, &rect(card.left + s(12), card.top + s(34), card_w - s(24), s(20)), &self.fonts.small, k.text, CENTER);
+                let track = rect(card.left + s(16), card.top + s(60), card_w - s(32), s(8));
+                c.round(&track, s(4), op(k.hover));
+                let fill_w = ((track.right - track.left) as f32 * pct.clamp(0.05, 1.0)) as i32;
+                c.round(&rect(track.left, track.top, fill_w.max(s(8)), s(8)), s(4), op(self.ac()));
+            } else if items.is_empty() {
+                let message = if self.yt_status.is_empty() { "Click Fetch to load media formats." } else { &self.yt_status };
+                let cy = list_top + (list_h - s(72)).max(0) / 2;
+                c.text("\u{E945}", &rect(0, cy, width, s(38)), &self.fonts.big, k.dim, CENTER);
+                c.text(message, &rect(s(16), cy + s(42), (width - s(32)).max(1), s(28)), &self.fonts.ui, k.dim, CENTER);
+            } else if self.downloads_grid[1] && selected_cat != 3 {
+                let gap = s(6);
+                let cols = ((width - s(24) + gap) / s(96).max(1)).clamp(2, 6) as usize;
+                let cell_w = ((width - s(24) - gap * (cols as i32 - 1)) / cols as i32).max(1);
+                let thumb_side = (cell_w - s(8)).max(s(24));
+                let cell_h = thumb_side + s(44);
+                let rows_full = (list_h / cell_h.max(1)).max(1) as usize;
+                let rows_draw = ((list_h + cell_h - 1) / cell_h.max(1)).max(1) as usize;
+                let visible = rows_draw * cols;
+                let scroll = self.downloads_scroll.min(items.len().div_ceil(cols).saturating_sub(rows_full));
+                for (offset, (index, item)) in items.iter().skip(scroll * cols).take(visible).enumerate() {
+                    let x = s(12) + (offset % cols) as i32 * (cell_w + gap);
+                    let y = list_top + (offset / cols) as i32 * cell_h;
+                    let r = rect(x, y, cell_w, cell_h - gap);
+                    let selected = self.yt_selected.contains(&ytdlp_key(&self.yt_url, item));
+                    let thumb_rect = rect(r.left + s(4), r.top + s(4), thumb_side, thumb_side);
+                    c.round(&r, s(8), if selected { op(lerp(k.field, self.ac(), 0.25)) } else { op(k.field) });
+                    c.round(&thumb_rect, s(6), op(k.bar));
+                    let drew_thumb = if let Some(img) = self.media_thumb(&item.thumbnail) {
+                        c.image_fit_round(img, &thumb_rect, s(6));
+                        true
+                    } else { false };
+                    if !drew_thumb {
+                        c.text(category_icons[selected_cat], &thumb_rect, &self.fonts.icon, if selected { self.ac() } else { k.dim }, CENTER);
+                    }
+                    c.ring(&r, s(8), s(1), if selected { op(self.ac()) } else { op(k.hover) }, if selected { op(self.ac()) } else { op(k.hover) });
+                    c.text(&item.title, &rect(r.left + s(4), thumb_rect.bottom + s(3), cell_w - s(8), s(15)), &self.fonts.tiny, k.text, CENTER);
+                    let ext = item.extension.to_uppercase();
+                    let sub = match (item.category, item.size > 0) {
+                        (crate::media::Kind::Video | crate::media::Kind::Audio, true) if !item.specs.is_empty() => format!("{ext} · {} · {}", item.specs.split(" · ").next().unwrap_or(&item.specs), dl::size(item.size as f64)),
+                        (crate::media::Kind::Video | crate::media::Kind::Audio, false) if !item.specs.is_empty() => format!("{ext} · {}", item.specs.split(" · ").next().unwrap_or(&item.specs)),
+                        (_, true) => format!("{ext} · {}", dl::size(item.size as f64)),
+                        _ => ext,
+                    };
+                    c.text(&sub, &rect(r.left + s(4), thumb_rect.bottom + s(18), cell_w - s(8), s(14)), &self.fonts.tiny, k.dim, CENTER);
+                    let hit_b = r.bottom.min(footer_y);
+                    if hit_b > r.top {
+                        self.hits.push((rect(panel_x + r.left, top + r.top, r.right-r.left, hit_b - r.top), Hit::YtSelect(*index)));
+                    }
+                }
+            } else {
+                let row_h = s(52).max(1);
+                let visible_full = (list_h / row_h) as usize;
+                let visible_draw = ((list_h + row_h - 1) / row_h) as usize;
+                let scroll = self.downloads_scroll.min(items.len().saturating_sub(visible_full));
+                for (row_index, (index, item)) in items.iter().skip(scroll).take(visible_draw).enumerate() {
+                    let y = list_top + row_index as i32 * row_h;
+                    let r = rect(s(12), y, width - s(24), row_h - s(5));
+                    let selected = self.yt_selected.contains(&ytdlp_key(&self.yt_url, item));
+                    c.round(&r, s(8), if selected { op(lerp(k.field, self.ac(), 0.2)) } else { op(k.field) });
+                    c.ring(&r, s(8), s(1), if selected { op(self.ac()) } else { op(k.hover) }, if selected { op(self.ac()) } else { op(k.hover) });
+                    let tr = rect(r.left + s(6), r.top + s(5), s(38), r.bottom - r.top - s(10));
+                    c.round(&tr, s(5), op(k.bar));
+                    if let Some(img) = self.media_thumb(&item.thumbnail) {
+                        c.image_fit_round(img, &tr, s(5));
+                    } else {
+                        c.text(category_icons[selected_cat], &tr, &self.fonts.icon, if selected { self.ac() } else { k.dim }, CENTER);
+                    }
+                    let text_left = tr.right + s(8);
+                    let text_w = (r.right - s(48) - text_left).max(s(24));
+                    c.text(&item.title, &rect(text_left, r.top + s(5), text_w, s(20)), &self.fonts.semi, k.text, LEFT);
+                    c.text(&format!("{}  ·  {}", item.specs, if item.size > 0 { dl::size(item.size as f64) } else { item.extension.to_uppercase() }), &rect(text_left, r.top + s(27), text_w, s(16)), &self.fonts.tiny, k.dim, LEFT);
+                    let save = rect(r.right - s(42), r.top + s(9), s(34), s(28));
+                    c.round(&save, s(6), op(self.ac()));
+                    c.text("\u{E896}", &save, &self.fonts.icon, self.on_grad(), CENTER);
+                    let hit_b = r.bottom.min(footer_y);
+                    if hit_b > r.top {
+                        self.hits.push((rect(panel_x + r.left, top + r.top, r.right-r.left, hit_b - r.top), Hit::YtSelect(*index)));
+                    }
+                    let save_b = save.bottom.min(footer_y);
+                    if save_b > save.top {
+                        self.hits.push((rect(panel_x + save.left, top + save.top, save.right-save.left, save_b - save.top), Hit::YtDownload(*index)));
+                    }
+                }
+            }
+        } else {
+            let items: Vec<_> = all_downloads.clone().unwrap_or_default().into_iter()
+                .filter(|item| if self.downloads_history { item.4 >= 2 } else { item.4 < 2 }).collect();
+            if items.is_empty() {
+                c.para(if self.downloads_history { "Completed and stopped downloads will appear here." } else { "Active downloads will appear here." }, &rect(s(22), list_top, width - s(44), list_h), &self.fonts.ui, k.dim);
+            }
+            let row_h = s(62).max(1);
+            let visible_full = (list_h / row_h) as usize;
+            let visible_draw = ((list_h + row_h - 1) / row_h) as usize;
+            let scroll = self.downloads_scroll.min(items.len().saturating_sub(visible_full));
+            let mut history_menu = None;
+            for (row_index, (i, name, info, part, state)) in items.iter().skip(scroll).take(visible_draw).enumerate() {
+                let y = list_top + row_index as i32 * row_h;
+                let r = rect(s(12), y, width - s(24), row_h - s(5));
+                c.round(&r, s(8), op(k.field));
+                c.ring(&r, s(8), s(1), op(k.hover), op(k.hover));
+                let right_reserve = s(82);
+                c.text(name, &rect(r.left + s(10), r.top + s(5), r.right-r.left-right_reserve, s(20)), &self.fonts.semi, k.text, LEFT);
+                c.text(info, &rect(r.left + s(10), r.top + s(27), r.right-r.left-right_reserve, s(18)), &self.fonts.tiny, k.dim, LEFT);
+                if self.downloads_history {
+                    let open = rect(r.right-s(70), r.top+s(13), s(28), s(28));
+                    c.round(&open, s(6), op(k.hover));
+                    c.text("\u{E8A7}", &open, &self.fonts.icon, k.text, CENTER);
+                    self.hits.push((rect(panel_x+open.left, top+open.top, open.right-open.left, open.bottom-open.top), Hit::Dl(*i, 0)));
+
+                    let delete = rect(r.right-s(36), r.top+s(13), s(28), s(28));
+                    let delete_hover = self.hover == Some(Hit::DlHistoryDelete(*i));
+                    c.round(&delete, s(6), op(if delete_hover { k.field } else { k.hover }));
+                    c.text("\u{E74D}", &delete, &self.fonts.icon, if delete_hover { k.text } else { k.dim }, CENTER);
+                    self.hits.push((rect(panel_x+delete.left, top+delete.top, delete.right-delete.left, delete.bottom-delete.top), Hit::DlHistoryDelete(*i)));
+                    if delete_hover || self.hover == Some(Hit::DlHistoryRemove(*i)) || self.hover == Some(Hit::DlHistoryDeleteFile(*i)) {
+                        history_menu = Some((*i, r));
+                    }
+                } else {
+                    let action = rect(r.right-s(70), r.top+s(13), s(28), s(28));
+                    c.round(&action, s(6), op(k.hover));
+                    c.text(if *state == 0 { "\u{E769}" } else if *state == 1 { "\u{E768}" } else { "\u{E8A7}" }, &action, &self.fonts.icon, k.text, CENTER);
+                    let what = if *state < 2 { 1 } else { 0 };
+                    self.hits.push((rect(panel_x+action.left, top+action.top, action.right-action.left, action.bottom-action.top), Hit::Dl(*i, what)));
+                    let delete = rect(r.right-s(36), r.top+s(13), s(28), s(28));
+                    let delete_hover = self.hover == Some(Hit::DlHistoryDelete(*i));
+                    c.round(&delete, s(6), op(if delete_hover { k.field } else { k.hover }));
+                    c.text("\u{E74D}", &delete, &self.fonts.icon, if delete_hover { k.text } else { k.dim }, CENTER);
+                    self.hits.push((rect(panel_x+delete.left, top+delete.top, delete.right-delete.left, delete.bottom-delete.top), Hit::DlHistoryDelete(*i)));
+                    if delete_hover || self.hover == Some(Hit::DlHistoryRemove(*i)) || self.hover == Some(Hit::DlHistoryDeleteFile(*i)) {
+                        history_menu = Some((*i, r));
+                    }
+                }
+                if *state < 2 {
+                    let bar = rect(r.left+s(10), r.bottom-s(7), r.right-r.left-s(20), s(3));
+                    c.round(&bar, s(2), op(k.hover));
+                    c.round(&rect(bar.left, bar.top, ((bar.right-bar.left) as f32 * *part) as i32, bar.bottom-bar.top), s(2), op(self.ac()));
+                }
+            }
+            if let Some((i, row)) = history_menu {
+                let menu_w = s(214);
+                let menu_h = s(72);
+                let menu_x = (row.right - s(36) - menu_w).max(s(8));
+                let menu_y = row.top + s(13) + (s(28) - menu_h) / 2;
+                let menu = rect(menu_x, menu_y, menu_w, menu_h);
+                c.round(&menu, s(9), op(k.bar));
+                c.ring(&menu, s(9), s(1), op(k.hover), op(k.hover));
+                self.hits.push((rect(panel_x+menu.left, top+menu.top, menu.right-menu.left, menu.bottom-menu.top), Hit::DlHistoryDelete(i)));
+                for (n, (label, hit)) in [
+                    (if self.downloads_history { "Remove from History" } else { "Stop and remove from Active" }, Hit::DlHistoryRemove(i)),
+                    ("Delete file permanently", Hit::DlHistoryDeleteFile(i)),
+                ].into_iter().enumerate() {
+                    let item = rect(menu.left + s(4), menu.top + s(4) + n as i32 * s(32), menu_w - s(8), s(30));
+                    let hovered = self.hover == Some(hit);
+                    c.round(&item, s(6), op(if hovered { k.field } else { k.bar }));
+                    c.text("\u{E74D}", &rect(item.left + s(8), item.top, s(20), item.bottom-item.top), &self.fonts.icon, if hovered { k.text } else { k.dim }, CENTER);
+                    c.text(label, &rect(item.left + s(34), item.top, item.right-item.left-s(40), item.bottom-item.top), &self.fonts.tiny, k.text, LEFT);
+                    self.hits.push((rect(panel_x+item.left, top+item.top, item.right-item.left, item.bottom-item.top), hit));
+                }
+            }
+        }
+
+        let footer = rect(0, footer_y, width, height - footer_y);
+        c.fill(&footer, k.bar);
+        c.fill(&rect(0, footer_y, width, s(1)), k.hover);
+        let button_y = footer_y + s(8);
+        let button_h = s(34);
+        if self.downloads_tab < 2 {
+            let first_w = s(92);
+            let icon_w = s(38);
+            let bulk_w = (width - s(24) - first_w - icon_w - s(12)).max(s(72));
+            let first = rect(s(12), button_y, first_w, button_h);
+            c.round(&first, s(8), self.grad().0);
+            c.text(if self.downloads_tab == 0 { "Scan" } else { "Fetch" }, &first, &self.fonts.small, self.on_grad(), CENTER);
+            self.hits.push((rect(panel_x+first.left, top+first.top, first.right-first.left, first.bottom-first.top), if self.downloads_tab == 0 { Hit::DownloadsScan } else { Hit::YtFetch }));
+            let bulk = rect(first.right+s(6), button_y, bulk_w, button_h);
+            c.round(&bulk, s(8), self.grad().0);
+            let has_selected = if self.downloads_tab == 0 { self.capture_selected.iter().any(|key| self.tabs[self.active].media.iter().any(|m| m.canonical == *key && m.kind.sidebar_index() == self.downloads_category[0] as usize)) }
+                else { self.yt_selected.iter().any(|key| self.yt_formats.iter().any(|m| ytdlp_key(&self.yt_url,m) == *key && m.category.sidebar_index() == self.downloads_category[1] as usize)) };
+            c.text(if has_selected { "Download selected" } else { "Download All" }, &bulk, &self.fonts.small, self.on_grad(), CENTER);
+            self.hits.push((rect(panel_x+bulk.left, top+bulk.top, bulk.right-bulk.left, bulk.bottom-bulk.top), Hit::DownloadsBulk));
+            let clear = rect(bulk.right+s(6), button_y, icon_w, button_h);
+            c.round(&clear, s(8), op(k.field));
+            c.ring(&clear, s(8), s(1), op(k.hover), op(k.hover));
+            c.text("\u{E74D}", &clear, &self.fonts.icon, k.dim, CENTER);
+            self.hits.push((rect(panel_x+clear.left, top+clear.top, clear.right-clear.left, clear.bottom-clear.top), Hit::DownloadsClear));
+        } else {
+            let path = rect(s(12), button_y, width - s(78), button_h);
+            c.round(&path, s(8), op(k.field));
+            c.ring(&path, s(8), s(1), op(k.hover), op(k.hover));
+            let destination = if self.set.downloads.is_empty() { crate::media::default_dir().display().to_string() } else { self.set.downloads.clone() };
+            c.text(&format!("Save to  {destination}"), &rect(path.left+s(8), path.top, path.right-path.left-s(16), path.bottom-path.top), &self.fonts.tiny, k.text, LEFT);
+            self.hits.push((rect(panel_x+path.left, top+path.top, path.right-path.left, path.bottom-path.top), Hit::DownloadsChoosePath));
+            let clear = rect(path.right+s(6), button_y, s(48), button_h);
+            c.round(&clear, s(8), op(k.field));
+            c.ring(&clear, s(8), s(1), op(k.hover), op(k.hover));
+            c.text(if self.downloads_history { "Clear" } else { "History" }, &clear, &self.fonts.tiny, k.text, CENTER);
+            self.hits.push((rect(panel_x+clear.left, top+clear.top, clear.right-clear.left, clear.bottom-clear.top), if self.downloads_history { Hit::DownloadsClear } else { Hit::DownloadsHistory(true) }));
+        }
+        pane.place(whole, panel_x, top);
+        let resize_x = if panel_x == 0 { width - s(6) } else { 0 };
+        self.hits.push((rect(panel_x + resize_x, top, s(6), height), Hit::DownloadsResize));
     }
 
     /// Scroll bar of Gennium's own pages, only when there is more than fits.
@@ -907,7 +1382,7 @@ impl App {
 
         // window buttons
         let zoomed = unsafe { IsZoomed(self.hwnd) }.as_bool();
-        for (i, (g, hit)) in [("\u{E8BB}", Hit::Close), (if zoomed || self.full() { "\u{E923}" } else { "\u{E922}" }, Hit::Max), ("\u{E921}", Hit::Min)].into_iter().enumerate().take(WINDOW_BUTTONS) {
+        for (i, (g, hit)) in [("\u{E8BB}", Hit::Close), (if zoomed || self.full() { "\u{E923}" } else { "\u{E922}" }, Hit::Max), ("\u{E921}", Hit::Min)].into_iter().enumerate().take(if self.set.arc.enabled {0} else {WINDOW_BUTTONS}) {
             let r = rect(w - s(46) * (i as i32 + 1), 0, s(46), s(if self.set.compact { 33 } else { 36 }));
             let v = self.glow(hit);
             if v > 0.0 {
@@ -919,7 +1394,7 @@ impl App {
 
         // Compact mode: tabs are shorter and closer to the top.
         let (ty, th) = if self.set.compact { (s(3), s(30)) } else { (s(6), s(33)) };
-        if !self.set.side_tabs {
+        if !self.set.arc.enabled && !self.set.side_tabs {
             let avail = w - s(10 + 44 + 24) - self.tail() - self.lead();
             let pin_w = s(44);
             enum Slot { Head(u8), Tab(usize) }
@@ -962,6 +1437,7 @@ impl App {
 
         let t = &self.tabs[self.active];
         let (page, loading, burn, failed) = (t.page, t.loading, t.burn.is_some(), t.err.is_some());
+        if !self.set.arc.enabled {
         let back = page != Page::Home;
         let fwd = if page == Page::Web { t.fwd } else { !t.url.is_empty() };
         let url = t.url.clone();
@@ -1078,7 +1554,7 @@ impl App {
         }
         self.button(&c, rect(w - s(44), y, s(34), s(34)), "\u{E712}", Hit::Menu, true, None);
 
-        let w = full_w;
+        }
         if self.bar_on() {
             let mut x = s(10);
             let all = entries(&self.marks, "");
@@ -1207,18 +1683,7 @@ impl App {
         if tw >= s(40) {
             let iy = (r.top + r.bottom - s(16)) / 2;
             let ir = rect(x, iy, s(16), s(16));
-            // The ring of the tab in front. While a page loads, a moon runs along it.
-            let (wide, thick) = (s(15) as f32, (dpi as f32 / 64.0).max(1.2));
-            let ring = |near: bool| {
-                if t.burn.is_some() || !(on || t.loading) {
-                    return;
-                }
-                c.outline(&[mark::orbit(mid, wide, thick, near)], if t.loading { 0x80 << 24 | ac & 0xff_ffff } else { op(ac) });
-                if t.loading && near == (self.spin < 180.0) {
-                    c.outline(&[mark::disc(mark::on_orbit(mid, wide, self.spin), s(3) as f32)], op(ac));
-                }
-            };
-            ring(false);
+            // Burn ring for Meteor tabs only; no oval ring around regular website icons.
             if let Some(end) = t.burn {
                 // What is left of a Meteor tab: the ring burns down.
                 let total = (self.set.burn_min * 60).max(1) as f32;
@@ -1258,7 +1723,6 @@ impl App {
                 c.outline(&[mark::disc(moon, s(6) as f32)], op(k.bar));
                 c.outline(&[mark::crescent(moon, dpi as f32 / 96.0 * 4.6)], op(k.dim));
             }
-            ring(true);
             x += s(27);
         }
         let close = tw >= s(90) || (on && tw >= s(64));
@@ -1807,8 +2271,8 @@ impl App {
                 }
             }
             TABS => {
-                self.set_toggle(c, f, "Tab vertikal", &trf("Tab berjajar ke bawah di sisi kiri. {}", &[&keys::text(Cmd::SideTabs)]), 5);
-                if self.set.side_tabs {
+                self.arc_settings(c, f);
+                if !self.set.arc.enabled && self.set.side_tabs {
                     let sel = if self.set.side_shut { 0 } else if self.set.side_slim { 2 } else { 1 };
                     self.set_pick(c, f, "Panel tab vertikal", "Arahkan kursor ke tepi kiri jendela untuk membukanya", &["Buka saat disentuh", "Selalu terbuka", "Hanya ikon"], sel, SIDE);
                 }
@@ -1840,6 +2304,9 @@ impl App {
                 let to = if self.set.downloads.is_empty() { crate::media::default_dir().display().to_string() } else { self.set.downloads.clone() };
                 self.set_button(c, f, "Folder unduhan", &to, "Ganti", 14, false);
                 self.set_toggle(c, f, "Tanya lokasi setiap mengunduh", "Pilih folder dan nama berkas sebelum unduhan dimulai", 13);
+                self.set_toggle(c, f, "Open downloads in sidebar", "Show active downloads in the side panel instead of gennium://downloads", 20);
+                self.set_toggle(c, f, "Open torrent links in Gennium", "Add clicked magnet and .torrent links directly to Library and start downloading", 21);
+                self.set_toggle(c, f, "Open downloads automatically", "Show the selected downloads view when a new download starts", 22);
             }
             PRIVACY => {
                 let n = engine::BLOCK_COUNT.get();
@@ -2371,6 +2838,7 @@ impl App {
             }
             SLEEP => self.set.sleep_secs = SLEEPS[i.min(3)],
             DISCARD => self.set.discard_min = DISCARDS[i.min(3)],
+            arc::LAYOUT | arc::POSITION | arc::VISIBLE => self.arc_preference(key, i),
             SIDE => {
                 (self.set.side_shut, self.set.side_slim) = (i == 0, i == 2);
                 self.side_show(false);
@@ -2443,6 +2911,12 @@ impl App {
                     self.set.warn_sites = !self.set.warn_sites;
                     self.sync_warn();
                 }
+                20 => self.set.dl_sidebar_default = !self.set.dl_sidebar_default,
+                21 => {
+                    self.set.torrent_links = !self.set.torrent_links;
+                    engine::TORRENT_LINKS.set(self.set.torrent_links);
+                }
+                22 => self.set.open_new_downloads = !self.set.open_new_downloads,
                 4 => self.set.updates = !self.set.updates,
                 _ => {}
             },
@@ -2666,6 +3140,10 @@ impl App {
     }
 
     pub fn paint_suggest(&self, dc: HDC) {
+        if self.newtab_dialog {
+            self.paint_newtab_dialog(dc);
+            return;
+        }
         let mut r = RECT::default();
         let _ = unsafe { GetClientRect(self.popup, &mut r) };
         let buf = Surface::new(dc, r.right, r.bottom);
@@ -2684,6 +3162,145 @@ impl App {
             let tw = (c.text_width(&b.title, &self.fonts.ui) + self.s(4)).min(w * 3 / 5);
             c.text(&b.title, &rect(x, y, tw, h), &self.fonts.ui, k.text, LEFT);
             c.text(short(&b.url), &rect(x + tw + self.s(10), y, w - tw - self.s(10), h), &self.fonts.small, k.dim, LEFT);
+        }
+        buf.copy_to(dc, 0, 0);
+    }
+
+    fn paint_newtab_dialog(&self, dc: HDC) {
+        let mut r = RECT::default();
+        let _ = unsafe { GetClientRect(self.popup, &mut r) };
+        if r.right <= 0 || r.bottom <= 0 { return; }
+        let buf = Surface::new(dc, r.right, r.bottom);
+        let c = Canvas::new(&buf);
+        let k = self.col();
+        let s = |v: i32| v * self.dpi / 96;
+        // Use the active theme's card surface so this popup reads as a floating palette, not a black page.
+        c.fill(&r, k.field);
+        let outline = rect(s(1), s(1), r.right - s(2), r.bottom - s(2));
+        c.round(&outline, s(super::NEWTAB_RADIUS), op(k.field));
+        c.ring(&outline, s(super::NEWTAB_RADIUS), s(1), op(k.hover), op(k.hover));
+
+        let inset = s(super::NEWTAB_SIDE_INSET);
+        let field = rect(inset, s(super::NEWTAB_INPUT_TOP), (r.right - inset * 2).max(0), s(super::NEWTAB_INPUT_HEIGHT));
+        c.round(&field, s(18), op(k.field));
+        c.ring(&field, s(18), s(1), op(k.hover), op(k.hover));
+        c.text("\u{E721}", &rect(field.left + s(14), field.top, s(30), field.bottom - field.top), &self.fonts.icon, k.dim, CENTER);
+        let provider = self.newtab_provider();
+        let pw = self.newtab_provider_width();
+        let badge = rect(field.right - pw - s(8), field.top + s(8), pw, s(36));
+        c.round(&badge, s(18), op(k.bar));
+        let engine_url = self.set.search_base();
+        let engine_icon = self.logo(host_of(engine_url));
+        self.badge(&c, engine_url, &provider, badge.left + s(8), badge.top + s(10), s(16), engine_icon.as_ref());
+        c.text(&provider, &rect(badge.left + s(30), badge.top, badge.right - badge.left - s(56), badge.bottom - badge.top), &self.fonts.small, k.dim, LEFT);
+        c.text("\u{E70D}", &rect(badge.right - s(24), badge.top, s(18), badge.bottom - badge.top), &self.fonts.icon, k.dim, CENTER);
+
+        let row_h = s(super::NEWTAB_ROW_HEIGHT);
+        let left = s(super::NEWTAB_SIDE_INSET);
+        let row_w = r.right - s(super::NEWTAB_SIDE_INSET * 2);
+        let slots = self.newtab_visible_rows(r.bottom).max(1);
+        let mut shown = 1usize;
+        let mut y = s(super::NEWTAB_LIST_TOP);
+        let action = rect(left, y, row_w, row_h);
+        if self.sugg_sel <= 0 { c.round(&action, s(12), op(k.hover)); }
+        c.text("\u{E721}", &rect(action.left + s(14), action.top, s(28), action.bottom - action.top), &self.fonts.icon, k.text, CENTER);
+        let query = self.edit_text();
+        let label = if query.trim().is_empty() { "Search the web".to_string() } else { query.clone() };
+        let rhs_width = s(160).min(row_w / 2);
+        let action_end = action.right - rhs_width;
+        c.text(&label, &rect(action.left + s(48), action.top, (action_end - action.left - s(48)).max(0), row_h), &self.fonts.ui, k.text, LEFT);
+        c.text(&format!("Search {}  \u{2192}", provider), &rect(action_end, action.top, rhs_width - s(12), row_h), &self.fonts.small, k.dim, RIGHT);
+        y += row_h;
+
+        if shown < slots {
+          if let Some(url) = &self.newtab_clip {
+            let row = rect(left, y, row_w, row_h);
+            if self.sugg_sel == 1 { c.round(&row, s(10), op(k.hover)); }
+            c.text("\u{E72A}", &rect(row.left + s(12), row.top, s(28), row.bottom - row.top), &self.fonts.icon, self.ac(), CENTER);
+            c.text("Open copied link", &rect(row.left + s(48), row.top, s(180), row_h), &self.fonts.ui, k.text, LEFT);
+            c.text(&short(url), &rect(row.left + s(230), row.top, row.right - row.left - s(246), row_h), &self.fonts.small, k.dim, LEFT);
+            y += row_h;
+            shown += 1;
+          }
+        }
+        for (i, item) in self.newtab_visits.iter().take(3).take(slots.saturating_sub(shown)).enumerate() {
+            let row = rect(left, y, row_w, row_h);
+            let index = 1 + i32::from(self.newtab_clip.is_some()) + i as i32;
+            if self.sugg_sel == index { c.round(&row, s(10), op(k.hover)); }
+            self.badge(&c, &item.url, &item.title, row.left + s(14), row.top + (row_h - s(20)) / 2, s(20), self.logo(host_of(&item.url)).as_ref());
+            let title_w = (c.text_width(&item.title, &self.fonts.ui) + s(8)).min(row_w * 2 / 3);
+            c.text(&item.title, &rect(row.left + s(48), row.top, title_w, row_h), &self.fonts.ui, k.text, LEFT);
+            c.text(short(&item.url), &rect(row.left + s(48) + title_w + s(8), row.top, row_w - title_w - s(68), row_h), &self.fonts.small, k.dim, LEFT);
+            y += row_h;
+            shown += 1;
+        }
+        for (i, item) in self.sugg.iter().take(5).take(slots.saturating_sub(shown)).enumerate() {
+            let row = rect(left, y, row_w, row_h);
+            let index = 1 + i32::from(self.newtab_clip.is_some()) + self.newtab_visits.len() as i32 + i as i32;
+            if self.sugg_sel == index { c.round(&row, s(10), op(k.hover)); }
+            c.text("\u{E721}", &rect(row.left + s(12), row.top, s(28), row_h), &self.fonts.icon, k.dim, CENTER);
+            c.text(&item.title, &rect(row.left + s(48), row.top, row_w - s(60), row_h), &self.fonts.ui, k.text, LEFT);
+            y += row_h;
+        }
+
+        let footer_y = y + s(8);
+        let open = rect(left, footer_y, s(190), s(40));
+        c.ring(&open, s(20), s(1), op(k.hover), op(k.hover));
+        c.text("\u{E8A7}  Open a tab or file", &open, &self.fonts.small, k.dim, CENTER);
+        let go = rect(r.right - s(super::NEWTAB_SIDE_INSET) - s(108), footer_y, s(108), s(40));
+        c.round(&go, s(20), op(k.text));
+        c.text("Go  \u{21B5}", &go, &self.fonts.small, k.page, CENTER);
+
+        buf.copy_to(dc, 0, 0);
+    }
+
+    pub fn paint_engine_picker(&self, dc: HDC) {
+        let mut r = RECT::default();
+        let _ = unsafe { GetClientRect(self.engine_picker_window(), &mut r) };
+        if r.right <= 0 || r.bottom <= 0 { return; }
+        let buf = Surface::new(dc, r.right, r.bottom);
+        let c = Canvas::new(&buf);
+        let k = self.col();
+        let s = |v: i32| v * self.dpi / 96;
+        c.fill(&r, k.bar);
+        let card = rect(0, 0, r.right, r.bottom);
+        c.round(&card, s(12), op(k.bar));
+        c.ring(&card, s(12), s(1), op(k.hover), op(k.hover));
+
+        let current = self.active_newtab_engine();
+        let first = self.engine_picker_scroll.min(self.newtab_engine_count().saturating_sub(super::NEWTAB_ENGINE_VISIBLE));
+        let row_h = s(super::NEWTAB_ENGINE_ROW_HEIGHT);
+        for line in 0..super::NEWTAB_ENGINE_VISIBLE {
+            let index = first + line;
+            if index >= self.newtab_engine_count() { break; }
+            let row = rect(s(5), s(super::NEWTAB_ENGINE_POPUP_PAD as i32 + line as i32 * super::NEWTAB_ENGINE_ROW_HEIGHT), r.right - s(10), row_h);
+            if index == current || self.engine_picker_sel == Some(index) || self.engine_picker_hover == Some(index) {
+                c.round(&row, s(7), op(if self.engine_picker_hover == Some(index) && index != current { k.field } else { k.hover }));
+            }
+            let (name, url) = if index < store::ENGINE_ORDER.len() {
+                let (_, template) = store::ENGINES[store::ENGINE_ORDER[index]];
+                (store::ENGINES[store::ENGINE_ORDER[index]].0.to_string(), template.to_string())
+            } else {
+                let url = self.set.searches[index - store::ENGINE_ORDER.len()].clone();
+                (host_of(&url).trim_start_matches("www.").to_string(), url)
+            };
+            let host = host_of(&url);
+            let icon = self.logo(host);
+            self.badge(&c, &url, &name, row.left + s(10), row.top + (row_h - s(16)) / 2, s(16), icon.as_ref());
+            c.text(&name, &rect(row.left + s(36), row.top, row.right - row.left - s(56), row.bottom - row.top), &self.fonts.ui, k.text, LEFT);
+            if index == current {
+                let dot = rect(row.right - s(16), (row.top + row.bottom - s(6)) / 2, s(6), s(6));
+                c.round(&dot, s(3), op(self.ac()));
+            }
+        }
+        let total = self.newtab_engine_count();
+        if total > super::NEWTAB_ENGINE_VISIBLE {
+            let track = rect(r.right - s(5), s(8), s(2), r.bottom - s(16));
+            c.round(&track, s(1), op(k.hover));
+            let thumb_h = ((track.bottom - track.top) * super::NEWTAB_ENGINE_VISIBLE as i32 / total as i32).max(s(18));
+            let max_scroll = total - super::NEWTAB_ENGINE_VISIBLE;
+            let thumb_y = track.top + (track.bottom - track.top - thumb_h) * first as i32 / max_scroll as i32;
+            c.round(&rect(track.left, thumb_y, track.right - track.left, thumb_h), s(1), op(k.text));
         }
         buf.copy_to(dc, 0, 0);
     }
@@ -2755,7 +3372,10 @@ impl App {
                     v.push(sep());
                     v.push(item("\u{E710}", "Profil baru…", "", Some(Ev::NewProfile)));
                     // Below its button in the settings; from the main menu, where that menu was.
-                    self.open_menu(v, 260, 9, Some(Hit::Set(BUTTON, 22)));
+                    let anchor = if self.set.arc.enabled && self.hover == Some(Hit::Arc(arc::Action::Spaces)) {
+                        Hit::Arc(arc::Action::Spaces)
+                    } else { Hit::Set(BUTTON, 22) };
+                    self.open_menu(v, 260, 9, Some(anchor));
                 }
                 Modal::Meter => {
                     let n = self.sleepable();
@@ -2781,6 +3401,7 @@ impl App {
                     v.extend([sep(), item("\u{E946}", "Cara menghitung", "", Some(Ev::Section(SPEED)))]);
                     self.open_menu(v, 320, 21, Some(Hit::Carbon));
                 }
+                Modal::Site(id, may) if self.set.arc.enabled => self.arc_panel(id, &may),
                 Modal::Site(id, may) => {
                     let Some(t) = self.index(id).map(|i| &self.tabs[i]) else { continue };
                     let (safe, url) = (t.url.starts_with("https://"), t.url.clone());
@@ -2827,8 +3448,12 @@ impl App {
                     if self.index(id).is_some_and(|i| self.tabs[i].burn.is_some()) {
                         v.push(item("\u{ECAD}", "Isi ulang waktu terbakar", "", Some(Ev::Refuel(id))));
                     }
+                    if self.set.arc.enabled { self.arc_tab_menu(&mut v, id); }
                     let side = if self.set.side_tabs { "Tab mendatar" } else { "Tab vertikal" };
                     v.push(cmd("\u{E8FD}", side, "", Cmd::SideTabs));
+                    if !self.set.arc.enabled {
+                        v.push(item("\u{E8FD}", "Arc Style", "", Some(Ev::UseArcStyle)));
+                    }
                     let pinned = self.index(id).is_some_and(|i| self.tabs[i].pinned);
                     v.push(item(if pinned { "\u{E77A}" } else { "\u{E718}" }, if pinned { "Lepas sematan" } else { "Sematkan tab" }, "", Some(Ev::Pin(id))));
                     // Meteor tabs and private windows must not leave site names in the settings.
@@ -2845,7 +3470,7 @@ impl App {
                     v.push(item("\u{E711}", "Tutup tab", &keys::text(Cmd::CloseTab), Some(Ev::CloseTab(id))));
                     v.push(item("\u{E8BB}", "Tutup tab lainnya", "", Some(Ev::CloseOthers(id))));
                     for after in [false, true] {
-                        if !self.beside(id, after).is_empty() {
+                        if !self.set.arc.enabled && !self.beside(id, after).is_empty() {
                             // In a right-to-left window the next tab is on the left.
                             let text = match (self.set.side_tabs, after != lang::rtl()) {
                                 (true, _) if after => "Tutup tab di bawahnya",
@@ -2997,6 +3622,22 @@ impl App {
                     ];
                     self.open_menu(v, 240, 8, None);
                 }
+                Modal::DownloadsClearMenu => {
+                    let v = vec![
+                        item("\u{E74D}", "Remove history from list", "", Some(Ev::DlClear(0))),
+                        item("\u{E8BB}", "Delete history files", "", Some(Ev::DlClear(1))),
+                        sep(),
+                        item("\u{E8B7}", "Open downloads folder", "", Some(Ev::DlClear(2))),
+                    ];
+                    self.open_menu(v, 250, 9, None);
+                }
+                Modal::TorrentAddMenu => {
+                    let v = vec![
+                        item("\u{E8E5}", "Open a .torrent file", "", Some(Ev::TorrentPick)),
+                        item("\u{E77F}", "Add magnet link from clipboard", "", Some(Ev::TorrentClipboard)),
+                    ];
+                    self.open_menu(v, 270, 12, None);
+                }
                 Modal::ExtMenu => {
                     let mut v: Vec<Item> = self.ext_items().into_iter().map(|(id, name, on)| Item { look: Look::Row, glyph: "\u{EA86}", text: name, key: if on { "" } else { tr("Nonaktif") }.into(), on: false, ev: Some(Ev::Ext(ExtEv::Open(id))) }).collect();
                     v.push(sep());
@@ -3011,6 +3652,13 @@ impl App {
                     v.push(sep());
                     v.push(item("\u{E7A7}", "Kembalikan bawaan", "", Some(Ev::Tool(TOOL_RESET))));
                     self.open_menu(v, 280, 14, None);
+                }
+                Modal::TabLayoutMenu => {
+                    let mut v = vec![cmd("\u{E710}", "New Tab", "", Cmd::NewTab), sep()];
+                    v.push(Item { on: !self.set.arc.enabled && !self.set.side_tabs, ..item("\u{E8FD}", "Horizontal Tabs", "", Some(Ev::TabLayout(false))) });
+                    v.push(Item { on: !self.set.arc.enabled && self.set.side_tabs, ..item("\u{E8FD}", "Vertical Tabs", "", Some(Ev::TabLayout(true))) });
+                    v.push(Item { on: self.set.arc.enabled, ..item("\u{E8FD}", "Arc Style", "", Some(Ev::UseArcStyle)) });
+                    self.open_menu(v, 240, 73, None);
                 }
                 Modal::HomeMenu => {
                     let mut v = vec![item("", "Yang tampil di halaman awal", "", None)];
@@ -3058,14 +3706,19 @@ impl App {
                     for (code, name) in crate::translate::TARGETS {
                         v.push(row("", name, now == code, Some(Ev::TrLang(code.into()))));
                     }
-                    self.open_menu(v, 300, 13, Some(Hit::Translate));
+                    self.open_menu(v, 300, 13, Some(if self.set.arc.enabled {Hit::Lock} else {Hit::Translate}));
                 }
                 Modal::MediaMenu => {
                     let row = |glyph, text, key: &str, ev| Item { look: Look::Row, glyph, text, key: key.into(), on: false, ev };
                     let mut v = vec![row("\u{E714}", tr("Media di halaman ini").into(), "", None), sep()];
                     // As many as fit on a small screen; the best ones come first.
                     for m in self.tabs[self.active].media.iter().take(14) {
-                        let glyph = if m.kind == crate::media::Kind::Audio { "\u{E8D6}" } else { "\u{E768}" };
+                        let glyph = match m.kind {
+                            crate::media::Kind::Audio => "\u{E8D6}",
+                            crate::media::Kind::Image => "\u{E8B9}",
+                            crate::media::Kind::File => "\u{E8B7}",
+                            _ => "\u{E768}",
+                        };
                         v.push(row(glyph, m.display_label(), m.badge(), Some(Ev::MediaDl(m.clone()))));
                     }
                     v.push(sep());
@@ -3273,6 +3926,8 @@ impl App {
                     // Below the end of its button, except for the panel about a site, which starts where the address does.
                     let x = if tag == SITE_TAG { r.left - self.s(5) } else { r.right - w };
                     p = POINT { x: side_x(x, w, self.client_w()), y: r.bottom + self.s(6) };
+                    if tag == arc::PANEL || (self.set.arc.enabled && matches!(tag, 13 | 16)) { p = self.arc_panel_point(w); }
+                    if self.set.arc.enabled && tag == 1 { p.x = side_x(if self.arc_trailing() {r.right-w} else {r.left},w,self.client_w()); }
                     let _ = ClientToScreen(self.hwnd, &mut p);
                 }
                 None => {
@@ -3286,7 +3941,7 @@ impl App {
                     }
                 }
             }
-            if p.y + h > m.bottom {
+            if tag != arc::PANEL && p.y + h > m.bottom {
                 p.y = match a {
                     Some(r) => p.y - (r.bottom - r.top) - self.s(12) - h,
                     None => p.y - h,
@@ -3295,7 +3950,7 @@ impl App {
             p.x = p.x.min(m.right - w).max(m.left);
             p.y = p.y.min(m.bottom - h).max(m.top);
         }
-        self.show_pop(Pop { kind: Kind::Menu(v), sel: -1, tag, w, h, small }, p);
+        self.show_pop(Pop { kind: Kind::Menu(v), sel: -1, tag, w, h, base_w: w, folder_palette: None, small }, p);
     }
 
     /// Position of every menu item.
@@ -3309,6 +3964,22 @@ impl App {
             let n = (first..v.len()).take_while(|j| same(*j)).count() as i32;
             let at = (i - first) as i32;
             let (r, h) = match it.look {
+                Look::ArcQuick => {
+                    let left=s(6)+(w-s(12))*at/n;
+                    let end=s(6)+(w-s(12))*(at+1)/n;
+                    (rect(left+s(2),y+s(2),end-left-s(4),s(40)),s(46))
+                }
+                Look::ArcTile => {
+                    let cols = n.min(3);
+                    let cw = (w - s(16)) / cols;
+                    (rect(s(8) + at % cols * cw, y + s(2), cw - s(4), s(40)), s(44))
+                }
+                Look::ArcControl => (rect(s(8), y, w - s(16), s(40)), s(40)),
+                Look::ArcPermission => (rect(s(8), y, w - s(16), s(32)), s(34)),
+                Look::ArcMetric => {
+                    let cw = (w - s(20)) / 2;
+                    (rect(s(8) + at % 2 * (cw + s(4)), y, cw, s(42)), s(48))
+                }
                 Look::Row if it.text.is_empty() => (rect(s(6), y, w - s(12), s(LINE)), s(LINE)),
                 Look::Row | Look::Off | Look::Info | Look::Slim => (rect(s(6), y, w - s(12), s(ROW)), s(ROW)),
                 Look::Gauge => (rect(s(6), y, w - s(12), s(38)), s(38)),
@@ -3328,7 +3999,7 @@ impl App {
                 Look::Foot => (rect(w - s(6) - (n - at) * s(36), y + s(11), s(36), s(32)), s(43)),
             };
             out.push(r);
-            if at == n - 1 || matches!(it.look, Look::Row | Look::Gauge | Look::Off | Look::Info | Look::Slim) || it.look == Look::Half && at % 2 == 1 {
+            if at == n - 1 || it.look == Look::ArcTile && at % 3 == 2 || matches!(it.look, Look::ArcControl | Look::ArcPermission | Look::Row | Look::Gauge | Look::Off | Look::Info | Look::Slim) || matches!(it.look, Look::Half | Look::ArcMetric) && at % 2 == 1 {
                 y += h;
             }
         }
@@ -3357,7 +4028,7 @@ impl App {
             unsafe { SendMessageW(e, WM_SETFONT, Some(WPARAM(self.fonts.ui.0 .0 as usize)), Some(LPARAM(1))); }
         }
         [title, url].into_iter().for_each(crate::edit_side);
-        self.show_pop(Pop { kind: Kind::AddMark { title, url }, sel: 1, tag: 0, w, h, small: None }, p);
+        self.show_pop(Pop { kind: Kind::AddMark { title, url }, sel: 1, tag: 0, w, h, base_w: w, folder_palette: None, small: None }, p);
         let _ = unsafe { SetFocus(Some(title)) };
     }
 
@@ -3419,7 +4090,7 @@ impl App {
             let _ = SendMessageW(edit, 0x00B1, Some(WPARAM(0)), Some(LPARAM(-1)));
         }
         crate::edit_side(edit);
-        self.show_pop(Pop { kind: Kind::Rename { edit, group }, sel: 1, tag: 0, w, h, small: None }, p);
+        self.show_pop(Pop { kind: Kind::Rename { edit, group }, sel: 1, tag: 0, w, h, base_w: w, folder_palette: None, small: None }, p);
         let _ = unsafe { SetFocus(Some(edit)) };
     }
 
@@ -3438,13 +4109,14 @@ impl App {
         let p = POINT { x: (r.left + r.right - w) / 2, y: (r.top + r.bottom - h) / 2 };
         // Actions that delete something: Cancel has the initial focus.
         let sel = if cancel { 0 } else { 1 };
-        self.show_pop(Pop { kind: Kind::Ask(text, ok, ev, cancel), sel, tag: 0, w, h, small: None }, p);
+        self.show_pop(Pop { kind: Kind::Ask(text, ok, ev, cancel), sel, tag: 0, w, h, base_w: w, folder_palette: None, small: None }, p);
     }
 
     fn show_pop(&mut self, pop: Pop, p: POINT) {
         let (w, h) = (pop.w, pop.h);
         // Dialogs with an EDIT box must not capture the mouse, so that the box can be clicked.
         let grab = !matches!(pop.kind, Kind::AddMark { .. } | Kind::Rename { .. });
+        let _ = unsafe { ShowWindow(self.menu_sub, SW_HIDE) };
         self.hide_suggest();
         KEYS_WAIT.set(matches!(pop.kind, Kind::Keys { .. }));
         self.pop = Some(pop);
@@ -3484,6 +4156,7 @@ impl App {
             KEYS_WAIT.set(false);
             self.pop_closed = Some((p.tag, Instant::now()));
             let _ = unsafe { ShowWindow(self.menu, SW_HIDE) };
+            let _ = unsafe { ShowWindow(self.menu_sub, SW_HIDE) };
             // The page's own menu gives the keyboard back to the page, unless the user went to another program.
             let mut pid = 0;
             unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
@@ -3520,7 +4193,7 @@ impl App {
         let mut r = RECT::default();
         let _ = unsafe { GetWindowRect(self.hwnd, &mut r) };
         let p = POINT { x: (r.left + r.right - w) / 2, y: (r.top + r.bottom - h) / 2 };
-        self.show_pop(Pop { kind: Kind::Card(card), sel: 1, tag: 0, w, h, small: None }, p);
+        self.show_pop(Pop { kind: Kind::Card(card), sel: 1, tag: 0, w, h, base_w: w, folder_palette: None, small: None }, p);
     }
 
     /// Cancel, Install, and the address of the source, which is the last fact.
@@ -3540,7 +4213,7 @@ impl App {
         let mut r = RECT::default();
         let _ = unsafe { GetWindowRect(self.hwnd, &mut r) };
         let p = POINT { x: (r.left + r.right - w) / 2, y: (r.top + r.bottom - h) / 2 };
-        self.show_pop(Pop { kind: Kind::Keys { act, chord: keys::now(act), note: String::new() }, sel: 1, tag: 0, w, h, small: None }, p);
+        self.show_pop(Pop { kind: Kind::Keys { act, chord: keys::now(act), note: String::new() }, sel: 1, tag: 0, w, h, base_w: w, folder_palette: None, small: None }, p);
     }
 
     /// A key pressed in the shortcut dialog, with the modifiers already held. False when the dialog should treat it
@@ -3586,7 +4259,7 @@ impl App {
         let Some(p) = &self.pop else { return -1 };
         match &p.kind {
             Kind::Menu(v) => {
-                let rs = self.menu_rects(v, p.w);
+                let rs = self.menu_rects(v, p.base_w);
                 (0..v.len()).find(|i| v[*i].ev.is_some() && hit(&rs[*i], x, y)).map_or(-1, |i| i as i32)
             }
             Kind::Ask(.., cancel) => {
@@ -3610,20 +4283,140 @@ impl App {
     }
 
     pub(super) fn pop_move(&mut self, x: i32, y: i32) {
-        let at = self.pop_at(x, y);
+        let Some(p) = self.pop.as_ref() else { return };
+        let Kind::Menu(items) = &p.kind else {
+            let at = self.pop_at(x, y);
+            if let Some(p) = &mut self.pop { if p.sel != at { p.sel = at; let _ = unsafe { InvalidateRect(Some(self.menu), None, false) }; } }
+            return;
+        };
+        let rows = self.menu_rects(items, p.base_w);
+        let at = (0..items.len()).find(|i| items[*i].ev.is_some() && hit(&rows[*i], x, y)).map_or(-1, |i| i as i32);
+        let old = p.folder_palette;
+        let mut main = RECT::default();
+        let _ = unsafe { GetWindowRect(self.menu, &mut main) };
+        let cursor = POINT { x: main.left + x, y: main.top + y };
+        let sub = old.map(|state| self.folder_palette_screen_rect(state));
+        let swatch = if let Some(r) = sub.filter(|r| hit(r, cursor.x, cursor.y)) {
+            self.folder_swatch_at(cursor.x - r.left, cursor.y - r.top)
+        } else { None };
+        let row_hover = (at >= 0).then_some(at as usize).filter(|i| matches!(items[*i].ev, Some(Ev::Arc(arc::Action::FolderColors(_)))));
+        let next = if let Some(i) = row_hover {
+            match items[i].ev { Some(Ev::Arc(arc::Action::FolderColors(id))) => Some(FolderPalette { id, row: i, hover: -1 }), _ => old }
+        } else { old };
+        let mut changed = false;
         if let Some(p) = &mut self.pop {
-            if p.sel != at && (at >= 0 || matches!(p.kind, Kind::Menu(_))) {
-                p.sel = at;
-                let _ = unsafe { InvalidateRect(Some(self.menu), None, false) };
+            if p.folder_palette != next { p.folder_palette = next; changed = true; }
+            if let (Some(state), Some(index)) = (p.folder_palette, swatch) {
+                if state.hover != index { p.folder_palette = Some(FolderPalette { hover: index, ..state }); changed = true; }
+            } else if let Some(state) = p.folder_palette {
+                if state.hover != -1 { p.folder_palette = Some(FolderPalette { hover: -1, ..state }); changed = true; }
             }
+            let selected = if next.is_some() && at < 0 { next.map_or(-1, |s| s.row as i32) } else { at };
+            if p.sel != selected { p.sel = selected; changed = true; }
         }
+        if changed { self.sync_folder_palette_window(next); let _ = unsafe { InvalidateRect(Some(self.menu), None, false) }; }
     }
 
     pub(super) fn pop_click(&mut self, x: i32, y: i32) {
+        let mut main = RECT::default();
+        let _ = unsafe { GetWindowRect(self.menu, &mut main) };
+        let screen = POINT { x: main.left + x, y: main.top + y };
+        let chosen = self.pop.as_ref().and_then(|p| p.folder_palette).and_then(|state| {
+            let r = self.folder_palette_screen_rect(state);
+            if !hit(&r, screen.x, screen.y) { return None; }
+            self.folder_swatch_at(screen.x - r.left, screen.y - r.top).map(|color| (state.id, color as u8))
+        });
+        if let Some((id, color)) = chosen {
+            self.arc_folder_color(id, color);
+            if let Some(p) = &mut self.pop {
+                p.folder_palette = None;
+            }
+            self.sync_folder_palette_window(None);
+            let _ = unsafe { InvalidateRect(Some(self.menu), None, false) };
+            return;
+        }
         let at = self.pop_at(x, y);
         if at >= 0 {
+            let folder = self.pop.as_ref().and_then(|p| match &p.kind {
+                Kind::Menu(v) => v.get(at as usize).and_then(|item| match item.ev {
+                    Some(Ev::Arc(arc::Action::FolderColors(id))) => Some((id, at as usize)),
+                    _ => None,
+                }),
+                _ => None,
+            });
+            if let Some((id, row)) = folder {
+                if let Some(p) = &mut self.pop {
+                    p.folder_palette = Some(FolderPalette { id, row, hover: -1 });
+                }
+                let state = self.pop.as_ref().and_then(|p| p.folder_palette);
+                self.sync_folder_palette_window(state);
+                let _ = unsafe { InvalidateRect(Some(self.menu), None, false) };
+                return;
+            }
             self.pop_choose(at);
         }
+    }
+
+    fn folder_palette_screen_rect(&self, state: FolderPalette) -> RECT {
+        let Some(Pop { kind: Kind::Menu(items), base_w, h: menu_h, .. }) = self.pop.as_ref() else { return RECT::default() };
+        let rows = self.menu_rects(items, *base_w);
+        let row = rows.get(state.row).copied().unwrap_or_default();
+        let size = self.s(148);
+        let top = ((row.top + row.bottom - size) / 2).clamp(0, (*menu_h - size).max(0));
+        let mut main = RECT::default();
+        let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        unsafe {
+            let _ = GetWindowRect(self.menu, &mut main);
+            let _ = GetMonitorInfoW(MonitorFromWindow(self.menu, MONITOR_DEFAULTTONEAREST), &mut mi);
+        }
+        let work = mi.rcWork;
+        let right = main.right + self.s(8);
+        let left = main.left - self.s(8) - size;
+        let x = if right + size <= work.right { right } else { left }.clamp(work.left, (work.right - size).max(work.left));
+        let y = (main.top + top).clamp(work.top, (work.bottom - size).max(work.top));
+        rect(x, y, size, size)
+    }
+
+    fn folder_swatch_rects(&self, card: RECT) -> [RECT; 25] {
+        let s = |n: i32| self.s(n);
+        std::array::from_fn(|i| {
+            let col = i as i32 % 5;
+            let row = i as i32 / 5;
+            rect(card.left + s(9) + col * s(26), card.top + s(9) + row * s(26), s(18), s(18))
+        })
+    }
+
+    fn folder_swatch_at(&self, x: i32, y: i32) -> Option<i32> {
+        self.folder_swatch_rects(rect(0, 0, self.s(148), self.s(148))).iter().position(|r| hit(r, x, y)).map(|i| i as i32)
+    }
+
+    fn sync_folder_palette_window(&self, state: Option<FolderPalette>) {
+        let Some(state) = state else { let _ = unsafe { ShowWindow(self.menu_sub, SW_HIDE) }; return };
+        let r = self.folder_palette_screen_rect(state);
+        unsafe {
+            let _ = SetWindowPos(self.menu_sub, Some(HWND_TOP), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_SHOWWINDOW | SWP_NOACTIVATE);
+            let _ = InvalidateRect(Some(self.menu_sub), None, false);
+        }
+    }
+
+    fn paint_folder_palette(&self, dc: HDC) {
+        let Some(state) = self.pop.as_ref().and_then(|p| p.folder_palette) else { return };
+        let size = self.s(148);
+        let buf = Surface::new(dc, size, size);
+        let c = Canvas::new(&buf);
+        let k = self.col();
+        let s = |v: i32| self.s(v);
+        let bg = lerp(k.field, k.bar, 0.35);
+        c.fill(&rect(0, 0, size, size), bg);
+        let panel = rect(s(1), s(1), size - s(2), size - s(2));
+        c.round(&panel, s(10), op(bg));
+        c.ring(&panel, s(10), s(1), op(lerp(k.hover, k.text, 0.12)), op(lerp(k.hover, k.text, 0.12)));
+        for (i, r) in self.folder_swatch_rects(rect(0, 0, size, size)).iter().enumerate() {
+            if state.hover == i as i32 { c.round(&inset(r, -s(2)), s(9), op(k.hover)); }
+            if i == 0 { c.round(r, s(9), op(k.bar)); c.text("×", r, &self.fonts.small, k.dim, CENTER); }
+            else { c.round(r, s(9), arc::FOLDER_COLORS[i - 1]); }
+        }
+        buf.copy_to(dc, 0, 0);
     }
 
     /// Save the search address from the dialog, and use it when it is new.
@@ -3747,7 +4540,7 @@ impl App {
             let (ed, g) = (*edit, *group);
             if at == 1 {
                 let name = win_text(ed);
-                if g == PROFILE_NEW {
+                if g == arc::NAME { self.arc_name(&name); } else if g == PROFILE_NEW {
                     let clean = crate::store::clean_profile(&name);
                     if !clean.is_empty() && clean != "default" {
                         self.switch_profile(&clean);
@@ -3811,8 +4604,8 @@ impl App {
     /// The entry of the main menu one line below or above the selected one, as close to its column as possible.
     /// Past the last line it goes on at the other end.
     fn pop_beside(&self, down: bool) -> i32 {
-        let Some(Pop { kind: Kind::Menu(v), sel, w, .. }) = &self.pop else { return -1 };
-        let rs = self.menu_rects(v, *w);
+        let Some(Pop { kind: Kind::Menu(v), sel, base_w, .. }) = &self.pop else { return -1 };
+        let rs = self.menu_rects(v, *base_w);
         let Some(from) = rs.get(*sel as usize) else { return -1 };
         let live = || (0..v.len()).filter(|i| v[*i].ev.is_some());
         let line = |i: usize| (rs[i].top + rs[i].bottom) / 2;
@@ -3882,6 +4675,26 @@ impl App {
         self.swap_size();
     }
 
+    pub fn paint_menu_window(&mut self, hwnd: HWND, dc: HDC) {
+        if hwnd == self.menu_sub { self.paint_folder_palette(dc); } else { self.paint_pop(dc); }
+    }
+
+    pub fn menu_capture_contains(&self, x: i32, y: i32) -> bool {
+        let mut parent = RECT::default();
+        if unsafe { GetWindowRect(self.menu, &mut parent).is_err() } { return false; }
+        if x >= parent.left && x < parent.right && y >= parent.top && y < parent.bottom { return true; }
+        self.pop.as_ref().and_then(|p| p.folder_palette).is_some_and(|state| {
+            let r = self.folder_palette_screen_rect(state);
+            x >= r.left && x < r.right && y >= r.top && y < r.bottom
+        })
+    }
+
+    pub fn menu_parent_xy(&self, x: i32, y: i32) -> (i32, i32) {
+        let mut point = POINT { x, y };
+        let _ = unsafe { ScreenToClient(self.menu, &mut point) };
+        (point.x, point.y)
+    }
+
     /// Where the lock is, and what the open menu looks like, for the pictures the tests make.
     #[cfg(all(test, windows))]
     pub fn lock_at(&self) -> Option<(i32, i32)> {
@@ -3905,11 +4718,15 @@ impl App {
         c.fill(&rect(0, 0, p.w, p.h), lerp(k.field, k.bar, 0.35));
         match &p.kind {
             Kind::Menu(v) => {
-                let rs = self.menu_rects(v, p.w);
+                let rs = self.menu_rects(v, p.base_w);
                 for (i, it) in v.iter().enumerate() {
                     let r = rs[i];
                     let on = p.sel == i as i32;
                     match it.look {
+                        Look::ArcQuick | Look::ArcTile | Look::ArcControl | Look::ArcPermission | Look::ArcMetric => {
+                            self.arc_paint_item(&c, it, r, on);
+                            continue;
+                        }
                         Look::Banner => {
                             c.round2(&r, s(14), ga, gb);
                             c.round(&rect(r.right - s(64), r.top, s(66), s(66)), s(33), 0x1cffffff);
@@ -4004,7 +4821,7 @@ impl App {
                         Look::Row => {}
                     }
                     if it.text.is_empty() {
-                        c.fill(&rect(s(14), r.top + s(LINE / 2), p.w - s(28), 1), k.hover);
+                        c.fill(&rect(s(14), r.top + s(LINE / 2), p.base_w - s(28), 1), k.hover);
                         continue;
                     }
                     if it.ev.is_none() {
@@ -4032,6 +4849,7 @@ impl App {
             }
             Kind::Rename { group, .. } => {
                 let (head, label, ok) = match *group {
+                    arc::NAME => ("Arc Style", "Folder name", tr("Simpan")),
                     PROFILE_NEW => (tr("Profil baru"), tr("Nama profil"), tr("Buat")),
                     AWAKE_NEW => (tr("Situs yang tidak ditidurkan"), tr("Alamat situs, misalnya spotify.com"), tr("Tambah")),
                     SEARCH_NEW => (tr("Mesin pencari sendiri"), tr("Alamat pencarian, dengan %s di tempat kata kunci"), tr("Simpan")),

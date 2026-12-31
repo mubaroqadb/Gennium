@@ -118,6 +118,10 @@ pub unsafe fn GetWindowLongPtrW(_h: HWND, _what: WINDOW_LONG_PTR_INDEX) -> isize
     0
 }
 
+pub unsafe fn SetWindowLongPtrW(_h: HWND, _what: WINDOW_LONG_PTR_INDEX, _value: isize) -> isize {
+    0
+}
+
 fn title(h: HWND) -> String {
     win(h).map_or(String::new(), |w| match &w.kind {
         Kind::Field(f) => f.text().to_string(),
@@ -260,6 +264,18 @@ pub unsafe fn CreateSolidBrush(c: COLORREF) -> HBRUSH {
     HBRUSH((c.0 as usize + 1) as *mut c_void)
 }
 
+pub unsafe fn CreateRectRgn(_left: i32, _top: i32, _right: i32, _bottom: i32) -> HGDIOBJ {
+    HGDIOBJ::default()
+}
+
+pub unsafe fn CreateRoundRectRgn(_left: i32, _top: i32, _right: i32, _bottom: i32, _w: i32, _h: i32) -> HGDIOBJ {
+    HGDIOBJ::default()
+}
+
+pub unsafe fn SetWindowRgn(_h: HWND, _r: Option<HGDIOBJ>, _redraw: bool) -> i32 {
+    1
+}
+
 pub unsafe fn DeleteObject(_o: HGDIOBJ) -> BOOL {
     BOOL(1)
 }
@@ -350,10 +366,13 @@ pub unsafe fn GetWindowThreadProcessId(h: HWND, pid: Option<*mut u32>) -> u32 {
     0
 }
 
-pub unsafe fn MessageBoxW(_h: Option<HWND>, text: impl Text, title: impl Text, _how: MESSAGEBOX_STYLE) -> i32 {
-    let a = gtk::AlertDialog::builder().modal(true).message(title.text()).detail(text.text()).buttons(["OK"]).build();
-    host::wait::<()>(|done| a.choose(host::main_widget().as_ref(), gio::Cancellable::NONE, move |_| done(())));
-    1
+pub unsafe fn MessageBoxW(_h: Option<HWND>, text: impl Text, title: impl Text, how: MESSAGEBOX_STYLE) -> i32 {
+    let buttons: &[&str] = if how.contains(MB_YESNO) { &["Yes", "No"] } else { &["OK"] };
+    let a = gtk::AlertDialog::builder().modal(true).message(title.text()).detail(text.text()).buttons(buttons).build();
+    let answer = host::wait(|done| a.choose(host::main_widget().as_ref(), gio::Cancellable::NONE, move |choice| done(choice)));
+    if how.contains(MB_YESNO) {
+        if matches!(answer, Some(Ok(0))) { IDYES } else { IDNO }
+    } else { 1 }
 }
 
 /// Open an address in the default browser, or a file with its program.

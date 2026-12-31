@@ -12,6 +12,8 @@ members = ["setup"]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 webview2-com = "0.39"
+librqbit = { version = "9.1", default-features = false, features = ["rust-tls"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 windows = { version = "0.62", features = [
     "Data_Xml_Dom",
     "Foundation",

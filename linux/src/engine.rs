@@ -34,6 +34,8 @@ thread_local! {
     pub static STILL: Cell<bool> = const { Cell::new(false) };
     /// Every download waits until the user has chosen where to save it.
     pub static ASK: Cell<bool> = const { Cell::new(false) };
+    /// Whether clicked torrent links are handed to Gennium's torrent service.
+    pub static TORRENT_LINKS: Cell<bool> = const { Cell::new(true) };
     /// Not in use: WebKitGTK does not check for dangerous sites.
     pub static WARN: Cell<bool> = const { Cell::new(true) };
     /// Sites without a dark mode are darkened.
@@ -1109,6 +1111,11 @@ impl Inner {
         let Some(url) = a.request().and_then(|r| r.uri()).map(|u| u.to_string()) else { return false };
         let (type_, touched, sent) = (a.navigation_type(), a.is_user_gesture(), a.is_redirect());
         let asked = type_ == wk::NavigationType::LinkClicked;
+        if asked && TORRENT_LINKS.get() && crate::torrent::is_link(&url) {
+            post(Ev::TorrentLink(url));
+            d.ignore();
+            return true;
+        }
         // Programs such as a mail program have their own kinds of addresses.
         if !for_us(&url) {
             self.outside(&url, touched);

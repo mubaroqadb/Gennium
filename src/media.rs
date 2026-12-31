@@ -22,7 +22,7 @@ pub const DONE: u8 = 2;
 pub const STOPPED: u8 = 3;
 
 const MAX_PLAYLIST_BYTES: usize = 8 * 1024 * 1024;
-const MAX_ITEMS: usize = 24;
+const MAX_ITEMS: usize = 120;
 
 const FAILED: &str = "Unduhan media gagal";
 const CANCELED: &str = "Dibatalkan";
@@ -39,6 +39,14 @@ pub enum Kind {
     Video,
     Audio,
     Hls,
+    Image,
+    File,
+}
+
+impl Kind {
+    pub fn sidebar_index(self) -> usize {
+        match self { Self::Audio => 0, Self::Video | Self::Hls => 1, Self::Image => 2, Self::File => 3 }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -59,6 +67,7 @@ pub struct MediaItem {
     /// The playlist has been read, or there is nothing to read.
     pub probed: bool,
     pub audio_url: Option<String>,
+    pub thumbnail: String,
 }
 
 impl MediaItem {
@@ -88,6 +97,8 @@ impl MediaItem {
         if self.kind == Kind::Hls {
             return "HLS";
         }
+        if self.kind == Kind::Image { return "IMAGE"; }
+        if self.kind == Kind::File { return "FILE"; }
         match self.ext.as_str() {
             "mp4" => "MP4",
             "webm" => "WEBM",
@@ -121,11 +132,40 @@ pub struct Job {
 }
 
 impl Job {
+    pub(crate) fn external(path: PathBuf, host: String, total: i64) -> Arc<Self> {
+        Arc::new(Self {
+            got: AtomicI64::new(0),
+            total: AtomicI64::new(total.max(0)),
+            state: AtomicU8::new(RUN),
+            paused: AtomicBool::new(false),
+            canceled: AtomicBool::new(false),
+            host,
+            path: Mutex::new(path),
+            parts: Mutex::new(Vec::new()),
+            why: Mutex::new(""),
+        })
+    }
+    pub(crate) fn finish_external(&self, why: Option<&'static str>) {
+        if let Some(why) = why {
+            if let Ok(mut reason) = self.why.lock() { *reason = why; }
+            self.state.store(STOPPED, Relaxed);
+        } else {
+            let size = self.path().metadata().map_or(0, |m| m.len() as i64);
+            self.got.store(size, Relaxed);
+            self.total.store(size, Relaxed);
+            self.state.store(DONE, Relaxed);
+        }
+    }
     pub fn why(&self) -> &'static str {
         self.why.lock().map_or(LOST, |w| *w)
     }
     pub fn path(&self) -> PathBuf {
         self.path.lock().map(|p| p.clone()).unwrap_or_default()
+    }
+    pub(crate) fn set_path(&self, path: PathBuf) {
+        if let Ok(mut p) = self.path.lock() {
+            *p = path;
+        }
     }
     pub fn cancel(&self) {
         self.canceled.store(true, Relaxed);
@@ -182,6 +222,7 @@ pub struct DomMedia {
     pub duration: f64,
     pub playing: bool,
     pub title: String,
+    pub thumbnail: String,
 }
 
 /// One piece of a playlist, and the bytes it occupies when several share one file.
@@ -293,6 +334,9 @@ fn ext_for_mime(mime: &str, fallback_ext: &str, kind: Kind) -> String {
     if kind == Kind::Hls {
         return "ts".into();
     }
+    if kind == Kind::Image || kind == Kind::File {
+        return fallback_ext.to_string();
+    }
     let from_mime = if m.contains("webm") {
         "webm"
     } else if m.contains("mp4") || m.contains("m4v") {
@@ -338,6 +382,8 @@ pub fn classify_request(url: &str, media: bool, referer: &str, origin: &str, ua:
     }
     let kind = match path_ext.as_str() {
         "m3u8" => Kind::Hls,
+        "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp" | "svg" | "ico" | "avif" => Kind::Image,
+        "pdf" | "zip" | "rar" | "7z" | "tar" | "gz" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" => Kind::File,
         _ if !media => return None,
         "vtt" | "srt" => return None,
         "mp3" | "m4a" | "aac" | "ogg" | "flac" | "wav" => Kind::Audio,
@@ -348,6 +394,7 @@ pub fn classify_request(url: &str, media: bool, referer: &str, origin: &str, ua:
         ext: ext_for_mime("", &path_ext, kind),
         title: url_title(&url),
         canonical: url.clone(),
+        thumbnail: if kind == Kind::Image { url.clone() } else { String::new() },
         url,
         kind,
         quality: String::new(),
@@ -402,8 +449,8 @@ fn sort_items(list: &mut Vec<MediaItem>) {
         b.playing
             .cmp(&a.playing)
             .then_with(|| {
-                let ka = match a.kind { Kind::Video => 0, Kind::Hls => 1, Kind::Audio => 2 };
-                let kb = match b.kind { Kind::Video => 0, Kind::Hls => 1, Kind::Audio => 2 };
+                let ka = match a.kind { Kind::Video => 0, Kind::Hls => 1, Kind::Audio => 2, Kind::Image => 3, Kind::File => 4 };
+                let kb = match b.kind { Kind::Video => 0, Kind::Hls => 1, Kind::Audio => 2, Kind::Image => 3, Kind::File => 4 };
                 ka.cmp(&kb)
             })
             .then_with(|| quality_rank(&b.quality).cmp(&quality_rank(&a.quality)))
@@ -443,6 +490,9 @@ pub fn merge_item(list: &mut Vec<MediaItem>, item: MediaItem) {
         if existing.audio_url.is_none() && item.audio_url.is_some() {
             existing.audio_url = item.audio_url;
         }
+        if existing.thumbnail.is_empty() && !item.thumbnail.is_empty() {
+            existing.thumbnail = item.thumbnail;
+        }
         sort_items(list);
         return;
     }
@@ -453,18 +503,35 @@ pub fn merge_item(list: &mut Vec<MediaItem>, item: MediaItem) {
 /// Lists the page's media elements. Runs only when the media menu is opened.
 pub const PAGE_JS: &str = r#"(()=>{try{
 const caption=el=>{
-  const own=(el.getAttribute('aria-label')||el.title||'').trim();
+  const own=(el.getAttribute('aria-label')||el.alt||el.title||'').trim();
   if(own.length>=4)return own;
   const card=el.closest('[data-e2e="recommend-list-item-container"],[data-e2e="explore-item"],article,figure');
   const node=card&&card.querySelector('[data-e2e="video-desc"],[data-e2e="browse-video-desc"],[data-e2e="explore-card-desc"],figcaption,h1,h2');
   return (node&&node.textContent||'').replace(/\s+/g,' ').trim();
 };
 const items=[];
+const seen=new Set();
+const add=(it)=>{
+  if(!it.src||!/^https?:\/\//i.test(it.src)||seen.has(it.src)||items.length>=120)return;
+  seen.add(it.src);
+  items.push(it);
+};
 for(const el of document.querySelectorAll('video,audio')){
-  if(items.length>=20)break;
-  const base={kind:el.tagName==='AUDIO'?'audio':'video',w:el.videoWidth||0,h:el.videoHeight||0,d:Number.isFinite(el.duration)?el.duration:0,p:!el.paused&&!el.ended&&el.readyState>=2,t:caption(el).slice(0,72)};
+  const poster=el.poster||(el.closest('[data-e2e="recommend-list-item-container"],article,figure')?.querySelector('img')?.currentSrc)||'';
+  const base={kind:el.tagName==='AUDIO'?'audio':'video',w:el.videoWidth||0,h:el.videoHeight||0,d:Number.isFinite(el.duration)?el.duration:0,p:!el.paused&&!el.ended&&el.readyState>=2,t:caption(el).slice(0,72),th:/^https?:\/\//i.test(poster)?poster.slice(0,8000):''};
   const src=el.currentSrc||el.src||(el.querySelector('source[src]')||{}).src||'';
-  if(src||base.h||base.d)items.push({src:src.slice(0,8000),...base});
+  if(src)add({src:src.slice(0,8000),...base});
+}
+for(const el of document.querySelectorAll('img')){
+  const w=el.naturalWidth||el.width||0,h=el.naturalHeight||el.height||0;
+  if(w>0&&h>0&&Math.max(w,h)<32)continue;
+  const src=el.currentSrc||el.src||el.getAttribute('data-src')||'';
+  if(src)add({src:src.slice(0,8000),kind:'image',w,h,d:0,p:false,t:caption(el).slice(0,72),th:src.slice(0,8000)});
+}
+const fileRe=/\.(pdf|zip|rar|7z|tar|gz|doc|docx|xls|xlsx|ppt|pptx)(\?|#|$)/i;
+for(const el of document.querySelectorAll('a[href]')){
+  const href=el.href||'';
+  if(fileRe.test(href))add({src:href.slice(0,8000),kind:'file',w:0,h:0,d:0,p:false,t:(el.textContent||'').trim().slice(0,72),th:''});
 }
 return {title:(document.title||'').slice(0,200),ua:navigator.userAgent,items};
 }catch(e){return null}})()"#;
@@ -474,12 +541,18 @@ pub fn parse_page(v: &serde_json::Value) -> (String, String, Vec<DomMedia>) {
     let text = |v: &serde_json::Value| v.as_str().unwrap_or("").trim().to_string();
     let items = v["items"].as_array().map_or(&[][..], |a| a).iter().take(MAX_ITEMS).map(|e| DomMedia {
         src: text(&e["src"]),
-        kind: if e["kind"] == "audio" { Kind::Audio } else { Kind::Video },
+        kind: match e["kind"].as_str().unwrap_or("video") {
+            "audio" => Kind::Audio,
+            "image" => Kind::Image,
+            "file" => Kind::File,
+            _ => Kind::Video,
+        },
         width: e["w"].as_u64().unwrap_or(0).min(100_000) as u32,
         height: e["h"].as_u64().unwrap_or(0).min(100_000) as u32,
         duration: json_f64(&e["d"]),
         playing: e["p"] == true,
         title: text(&e["t"]).chars().take(72).collect(),
+        thumbnail: text(&e["th"]),
     });
     (text(&v["title"]), text(&v["ua"]), items.collect())
 }
@@ -519,6 +592,9 @@ pub fn enrich_from_dom(list: &mut Vec<MediaItem>, page_title: &str, ua: &str, do
             if !d.title.is_empty() && is_generic_title(&m.title, &m.url) {
                 m.title = d.title.clone();
             }
+            if m.thumbnail.is_empty() && !d.thumbnail.is_empty() {
+                m.thumbnail = d.thumbnail.clone();
+            }
             continue;
         }
         let ext = url_ext(&url);
@@ -527,7 +603,7 @@ pub fn enrich_from_dom(list: &mut Vec<MediaItem>, page_title: &str, ua: &str, do
             ext: ext_for_mime("", &ext, kind),
             title: if d.title.is_empty() { url_title(&url) } else { d.title.clone() },
             canonical: url.clone(),
-            url,
+            url: url.clone(),
             kind,
             quality: if kind == Kind::Hls { String::new() } else { quality },
             size: 0,
@@ -538,6 +614,7 @@ pub fn enrich_from_dom(list: &mut Vec<MediaItem>, page_title: &str, ua: &str, do
             playing: d.playing,
             probed: false,
             audio_url: None,
+            thumbnail: if !d.thumbnail.is_empty() { d.thumbnail.clone() } else if kind == Kind::Image { url } else { String::new() },
         });
     }
     for m in list.iter_mut() {
@@ -748,7 +825,7 @@ impl Source {
             ua: sanitize_hdr(&item.ua),
             referer: sanitize_hdr(&item.referer),
             origin: sanitize_hdr(&item.origin),
-            dest: match item.kind { Kind::Video => "video", Kind::Audio => "audio", Kind::Hls => "empty" },
+            dest: match item.kind { Kind::Video => "video", Kind::Audio => "audio", Kind::Hls | Kind::File => "empty", Kind::Image => "image" },
             cookie: site.filter(|_| !cookie.is_empty()).map(|s| (s, sanitize_hdr(cookie))),
         }
     }
@@ -1618,7 +1695,7 @@ mod tests {
         assert!(classify_request("https://cdn.test/a.mp4", true, "https://www.youtube.com/", "", "UA").is_none());
         assert!(!refused("https://notyoutube.com/a.mp4") && !refused("https://youtube.com.test/a.mp4"));
         let mut list = Vec::new();
-        let dom = DomMedia { src: "https://rr1.googlevideo.com/videoplayback?id=1".into(), kind: Kind::Video, title: String::new(), width: 0, height: 0, duration: 0.0, playing: true };
+        let dom = DomMedia { src: "https://rr1.googlevideo.com/videoplayback?id=1".into(), kind: Kind::Video, title: String::new(), width: 0, height: 0, duration: 0.0, playing: true, thumbnail: String::new() };
         enrich_from_dom(&mut list, "Blog", "UA", &[dom], "https://blog.test/");
         assert!(list.is_empty());
         let src = Source { ua: String::new(), cookie: None, referer: String::new(), origin: String::new(), dest: "video" };
@@ -1789,6 +1866,7 @@ mod tests {
             duration: 15.0,
             playing: true,
             title: "Cute Cat Clip".into(),
+            thumbnail: String::new(),
         }];
         enrich_from_dom(&mut list, "Explore | TikTok", "ChromeUA", &dom, "https://www.tiktok.com/explore");
         assert_eq!(list[0].url, tt_url);
@@ -1818,7 +1896,7 @@ mod tests {
     fn cookies_stay_on_their_site() {
         let item = |url: &str| MediaItem {
             url: url.into(), canonical: String::new(), kind: Kind::Hls, ext: "ts".into(), title: String::new(), quality: String::new(), size: 0, duration: 0.0,
-            referer: "https://site.test/watch?id=secret".into(), origin: "https://site.test".into(), ua: "UA\r\nX: 1".into(), playing: false, probed: false, audio_url: None,
+            referer: "https://site.test/watch?id=secret".into(), origin: "https://site.test".into(), ua: "UA\r\nX: 1".into(), playing: false, probed: false, audio_url: None, thumbnail: String::new(),
         };
         let s = Source::new(&item("https://cdn.test/a.m3u8"), "sid=1\r\nEvil: 1");
         let to = |u: &str| s.headers(&split_address(u).unwrap().0, Some((5, None)));
