@@ -770,6 +770,9 @@ pub struct App {
     meters: ((String, String, i32, u32), (i32, i32)),
     /// Memory use in MB when the meter was last drawn because of it, and at the last look.
     meter_at: (u64, u64),
+    /// See `tell_idm`.
+    #[cfg(windows)]
+    told_idm: String,
     /// The bar is shown temporarily in full screen because the cursor touched the top edge.
     peek: bool,
     timers: (bool, bool),
@@ -979,6 +982,8 @@ impl App {
             carbon_saved: Instant::now(),
             meters: Default::default(),
             meter_at: (0, 0),
+            #[cfg(windows)]
+            told_idm: String::new(),
             peek: false,
             timers: (false, false),
             dls: vec![],
@@ -3556,6 +3561,10 @@ impl App {
             self.content = content;
         }
         let web = self.web_rect();
+        #[cfg(windows)]
+        if !wide {
+            self.tell_idm(web);
+        }
         let (active, min, intro) = (self.active, self.minimized, self.intro.is_some());
         for (i, t) in self.tabs.iter_mut().enumerate() {
             let on = i == active && t.page == Page::Web && !min && !intro && t.err.is_none();

@@ -624,7 +624,16 @@ fn take(dir: &Path, id: &str, from: &Path, key: &[u8]) -> Result<Info, String> {
 /// the extension's own files.
 #[cfg(windows)]
 fn shim(dir: &Path) -> String {
-    include_str!("../assets/ekstensi.js").replace("__TANDA__", &mark(dir))
+    let all = include_str!("../assets/ekstensi.js").replace("__TANDA__", &mark(dir));
+    if for_idm(dir) { all + include_str!("../assets/idm.js") } else { all }
+}
+
+/// The extension of Internet Download Manager, in the shops of Chrome and of Edge.
+#[cfg(windows)]
+pub const IDM: [&str; 2] = ["ngpampappnmepgilojfohadhhmbhlaek", "llbjbkhnmlidjebalopleeepgdfgcpec"];
+#[cfg(windows)]
+fn for_idm(dir: &Path) -> bool {
+    dir.file_name().is_some_and(|n| IDM.iter().any(|id| n == *id))
 }
 
 /// The secret with which the extension in the folder `dir` marks the tabs it opens; see `sign` in `assets/ekstensi.js`.
@@ -683,6 +692,12 @@ fn put(file: &Path, text: &[u8]) -> std::io::Result<bool> {
     }
     std::fs::write(file, text)?;
     Ok(true)
+}
+
+/// Where the page lies in the window, for the extension in the folder `dir`; see `assets/idm.js`.
+#[cfg(windows)]
+pub fn tell(dir: &Path, place: &str) {
+    let _ = put(&dir.join("gennium-jendela.json"), place.as_bytes());
 }
 
 /// The page with the adapter as its first script. None when nothing needs changing.
@@ -745,6 +760,10 @@ pub fn adapt(dir: &Path, known: bool) -> std::io::Result<()> {
     let file = dir.join("manifest.json");
     let Some(mut m) = json(&file) else { return Ok(()) };
     let mut changed = put(&dir.join("gennium-ekstensi.js"), shim(dir).as_bytes())?;
+    #[cfg(windows)]
+    if for_idm(dir) {
+        changed |= put(&dir.join("gennium-lihat.js"), include_bytes!("../assets/lihat.js"))?;
+    }
     // The rest stands in for things WebView2 lacks and WebKit has.
     let windows = cfg!(windows) || cfg!(test);
     if windows {
@@ -1352,6 +1371,8 @@ mod tests {
         assert_eq!(json(&dir.join("manifest.json")).unwrap()["version"], "0.1");
         assert_eq!(std::fs::read_to_string(dir.join("gennium-latar.js")).unwrap(), "import \"/gennium-ekstensi.js\";\nimport \"./b.js\";\n");
         assert!(!read(&dir).unwrap().click);
+        #[cfg(windows)]
+        assert!(!shim(&dir).contains("gennium-jendela.json") && IDM.iter().all(|id| shim(&dir.join(id)).contains("gennium-jendela.json")));
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!((bump("1.2").as_str(), bump("1.2.3.4").as_str()), ("1.2.1", "1.2.3.5"));
         assert_eq!(tagged(b"<header></header><script>1</script>").unwrap(), format!("<header></header>{TAG}<script>1</script>").into_bytes());

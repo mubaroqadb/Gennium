@@ -174,8 +174,36 @@ impl App {
         }
     }
 
+    /// Tell the extension of Internet Download Manager which window it is in and where the page, `web`, lies there.
+    #[cfg(windows)]
+    pub(super) fn tell_idm(&mut self, web: RECT) {
+        let ids: Vec<&str> = crx::IDM.into_iter().filter(|id| self.has_ext(id)).collect();
+        if ids.is_empty() || self.private || self.minimized {
+            return;
+        }
+        let (mut all, mut at) = (RECT::default(), POINT::default());
+        let dpi = unsafe {
+            let _ = GetWindowRect(self.hwnd, &mut all);
+            let _ = ClientToScreen(self.hwnd, &mut at);
+            windows::Win32::UI::HiDpi::GetDpiForWindow(self.hwnd).max(96)
+        };
+        let edge = [at.x + web.left - all.left, at.y + web.top - all.top, all.right - at.x - web.right, all.bottom - at.y - web.bottom];
+        let state = match (self.page_full || self.user_full, unsafe { IsZoomed(self.hwnd) }.as_bool()) {
+            (true, _) => "fullscreen",
+            (_, true) => "maximized",
+            _ => "normal",
+        };
+        let place = serde_json::json!({ "window": self.hwnd.0 as usize, "edge": edge.map(|v| v as f64 * 96.0 / dpi as f64), "state": state }).to_string();
+        if self.told_idm != place {
+            ids.iter().for_each(|id| crx::tell(&crx::folder(&self.dir, id), &place));
+            self.told_idm = place;
+        }
+    }
+
     fn push_ext(&mut self, id: String, on: bool, gone: bool, pin: bool, info: Info) {
         let icon = info.icon.as_deref().and_then(Image::from_file);
+        #[cfg(windows)]
+        self.told_idm.clear();
         self.exts.retain(|e| e.id != id);
         let dev = crx::source(&self.dir, &id).is_some();
         self.exts.push(Ext { id, on, gone, pin, info, icon, dev, stale: false, told: String::new(), wait: None, held: None, bad: None });
