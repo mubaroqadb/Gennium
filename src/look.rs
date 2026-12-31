@@ -11,16 +11,22 @@ pub(crate) use own;
 pub const SCHEME: &str = own!("");
 pub const NAME: &str = "Gennium";
 
-/// The first theme and the default: name, both ends of the gradient, and the tint of bars and cards. The five colors of
-/// Gennium are those of a storm at night: #041420, #042631, #4b7273, #86b9b1, and #cfd6d6.
-pub const THEME: (&str, u32, u32, u32) = ("Badai", 0x4b7273, 0x86b9b1, 0x042631);
-/// Bar, field, text, dim text, hover, and page of that theme.
-const DARK: [u32; 6] = [0x042631, 0x0b3541, 0xe6ecea, 0x9db8b4, 0x17444f, 0x041420];
-const LIGHT: [u32; 6] = [0xcfd6d6, 0xecf0ef, 0x041420, 0x36555a, 0xbac7c6, 0xdfe5e4];
-/// Accent of that theme for text and icons on light bars.
-pub const ACCENT_LIGHT: u32 = 0x2b5559;
-/// Text on the gradient of that theme.
-const INK: u32 = 0x041420;
+/// Bar, field, text, dim text, hover, and page: a storm at sea, by night and by day.
+const DARK: [u32; 6] = [0x07202a, 0x103440, 0xe6ecea, 0x9db8b4, 0x17404b, 0x041420];
+const LIGHT: [u32; 6] = [0xdbe4e2, 0xf1f5f4, 0x0b2229, 0x3f5a63, 0xc9d6d3, 0xeef2f1];
+
+/// The one color that stands out: chosen things, buttons, and links.
+pub const fn accent(dark: bool) -> u32 {
+    if dark { 0x86b9b1 } else { 0x1a6065 }
+}
+/// Text and icons on that color.
+pub const fn ink(dark: bool) -> u32 {
+    if dark { 0x041420 } else { 0xffffff }
+}
+
+/// Behind the first letter of a site that has no icon.
+pub const LETTERS: [u32; 10] = [0x1a6065, 0x8a5a0c, 0x35608f, 0x8a3b4a, 0x4d6b2a, 0x5d4f92, 0x9a4a24, 0x2b6b4f, 0x4b5f6b, 0x7a4678];
+
 /// Search box, tiles, and buttons on the wallpaper, and quiet text there.
 pub const BOX: u32 = 0xff06_2530;
 pub const TILE: u32 = 0xff0a_303b;
@@ -34,19 +40,10 @@ pub const RISE: u32 = 0x042631;
 /// The square behind the logo in the profile menu.
 pub const PLATE: u32 = 0xf004_1420;
 
-/// Colors of the default theme that are not mixed from its tint.
-pub fn base(theme: usize, dark: bool, black: bool) -> Option<[u32; 6]> {
-    if theme != 0 {
-        return None;
-    }
+pub fn colors(dark: bool, black: bool) -> [u32; 6] {
     let c = if dark { DARK } else { LIGHT };
     // Pure black: OLED pixels are really off.
-    Some(if black { [0, 0x04202a, c[2], c[3], c[4], 0] } else { c })
-}
-
-/// Text and icons on the gradient of a theme.
-pub fn ink(theme: usize) -> u32 {
-    if theme == 0 { INK } else { 0xffffff }
+    if black { [0, 0x04202a, c[2], c[3], c[4], 0] } else { c }
 }
 
 /// The icon for the carbon footprint. No icon font of Windows has a leaf, so this number is free there and Gennium draws
@@ -69,17 +66,19 @@ mod tests {
         (a.max(b) + 0.05) / (a.min(b) + 0.05)
     }
 
-    /// Text can be read on every surface of the default theme (WCAG AA), in dark, light, and black.
+    /// Text can be read on every surface (WCAG AA), in dark, light, and black.
     #[test]
     fn teks_terbaca() {
         for (dark, black) in [(true, false), (false, false), (true, true)] {
-            let Some([bar, field, text, dim, hover, page]) = base(0, dark, black) else { continue };
+            let [bar, field, text, dim, hover, page] = colors(dark, black);
             for back in [bar, field, hover, page] {
                 assert!(contrast(text, back) >= 7.0 && contrast(dim, back) >= 4.5, "{back:06x} {:.1} {:.1}", contrast(text, back), contrast(dim, back));
+                assert!(contrast(accent(dark), back) >= 4.5, "{back:06x} {:.1}", contrast(accent(dark), back));
             }
-            if !dark {
-                assert!(contrast(ACCENT_LIGHT, bar) >= 4.5 && contrast(ACCENT_LIGHT, page) >= 4.5);
-            }
+            assert!(contrast(ink(dark), accent(dark)) >= 4.5);
+        }
+        for c in LETTERS {
+            assert!(contrast(0xffffff, c) >= 4.5, "{c:06x} {:.1}", contrast(0xffffff, c));
         }
     }
 }

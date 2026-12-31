@@ -28,7 +28,6 @@ Gennium runs with `glib-networking` for HTTPS and `iproute2` for the carbon foot
 | `src/dialogs.rs`, `src/find.rs`, `src/note.rs` | Dialogs, the bar for finding words, and notifications |
 | `src/shell.rs` | The desktop: default browser, folders, other browsers, and the lock for the process that opens logos |
 | `src/secret.rs` | Signatures of new versions, checked by GnuTLS |
-| `icons.txt` | The icons of the interface, made by `../tools/fluent.py` |
 | `lang.txt` | Words that only exist here |
 | `Dockerfile` | The oldest system that is supported, with all that a build and a try need |
 

@@ -11,8 +11,6 @@ use objc2_core_graphics::*;
 use objc2_core_text::*;
 use objc2_foundation::*;
 use objc2_image_io::{CGImageDestination, CGImageSource};
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::ffi::c_void;
 use std::ptr::null_mut;
 use windows::Win32::Foundation::{COLORREF, RECT};
@@ -385,13 +383,8 @@ impl Canvas {
 
     /// Rounded rectangle; color 0xAARRGGBB.
     pub fn round(&self, r: &RECT, radius: i32, argb: u32) {
-        self.round2(r, radius, argb, argb);
-    }
-
-    /// Rounded rectangle with a color gradient from left to right.
-    pub fn round2(&self, r: &RECT, radius: i32, argb: u32, argb2: u32) {
         let r = &self.at(r);
-        self.shape(r, argb, argb2, |c| c.add_round(r, radius));
+        self.shape(r, argb, |c| c.add_round(r, radius));
     }
 
     /// Outlines in pixels, in one color.
@@ -422,10 +415,10 @@ impl Canvas {
     }
 
     /// Rounded outline `t` thick, drawn inside `r`.
-    pub fn ring(&self, r: &RECT, radius: i32, t: i32, argb: u32, argb2: u32) {
+    pub fn ring(&self, r: &RECT, radius: i32, t: i32, argb: u32) {
         let r = &self.at(r);
         let inner = RECT { left: r.left + t, top: r.top + t, right: r.right - t, bottom: r.bottom - t };
-        self.shape(r, argb, argb2, |c| {
+        self.shape(r, argb, |c| {
             c.add_round(r, radius);
             c.add_round(&inner, radius - t);
         });
@@ -434,7 +427,7 @@ impl Canvas {
     /// Cover the four corners of `r` with the background color, so that the image inside looks rounded.
     pub fn corners(&self, r: &RECT, radius: i32, argb: u32) {
         let r = &self.at(r);
-        self.shape(r, argb, argb, |c| {
+        self.shape(r, argb, |c| {
             CGContext::add_rect(c.c(), cg(&RECT { left: r.left - 1, top: r.top - 1, right: r.right + 1, bottom: r.bottom + 1 }));
             c.add_round(r, radius);
         });
@@ -457,20 +450,15 @@ impl Canvas {
         CGContext::close_path(self.c());
     }
 
-    /// Fill what `build` adds to the path; parts that overlap cancel out. `r` is already the real position; only the
-    /// gradient direction is still mirrored here.
-    fn shape(&self, r: &RECT, argb: u32, argb2: u32, build: impl Fn(&Self)) {
+    /// Fill what `build` adds to the path; parts that overlap cancel out. `r` is already the real position.
+    fn shape(&self, r: &RECT, argb: u32, build: impl Fn(&Self)) {
         if r.right <= r.left || r.bottom <= r.top {
             return;
         }
-        if argb == argb2 {
-            CGContext::begin_path(self.c());
-            build(self);
-            self.ink(argb);
-            return CGContext::eo_fill_path(self.c());
-        }
-        let (a, b) = if self.flip == 0 { (argb, argb2) } else { (argb2, argb) };
-        self.clipped(build, |c| c.blend(&[(a, 0.0), (b, 1.0)], (r.left as f64, 0.0), (r.right as f64, 0.0)));
+        CGContext::begin_path(self.c());
+        build(self);
+        self.ink(argb);
+        CGContext::eo_fill_path(self.c());
     }
 
     fn clipped(&self, build: impl Fn(&Self), draw: impl Fn(&Self)) {
@@ -659,102 +647,39 @@ impl Canvas {
         if g == '\u{ECAD}' {
             return self.comet(r, px, rgb);
         }
-        let Some(m) = mask(g, px) else { return };
-        let (w, h) = (CGImage::width(Some(&m)) as f64, CGImage::height(Some(&m)) as f64);
-        let x = ((r.left + r.right) as f64 - w) / 2.0;
-        let y = ((r.top + r.bottom) as f64 - h) / 2.0;
+        if g == '\u{EFFF}' {
+            return self.leaf(r, px, rgb);
+        }
+        let Some(all) = glyph::of(g) else { return };
+        self.lines(&all, r, px * glyph::ROOM as f64, rgb);
+    }
+
+    fn leaf(&self, r: &RECT, px: f64, rgb: u32) {
+        self.lines(&mark::leaf(), r, px, rgb);
+    }
+
+    /// Outlines on a grid of 1 x 1, `k` large in the middle of `r`; where they overlap they are one shape.
+    fn lines(&self, all: &[Vec<mark::Point>], r: &RECT, k: f64, rgb: u32) {
+        let (x, y) = ((r.left + r.right) as f64 / 2.0 - k / 2.0, (r.top + r.bottom) as f64 / 2.0 - k / 2.0);
         let c = self.c();
-        CGContext::save_g_state(c);
-        CGContext::translate_ctm(c, x.round(), y.round() + h);
-        CGContext::scale_ctm(c, 1.0, -1.0);
-        let area = CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(w, h));
-        CGContext::clip_to_mask(c, area, Some(&m));
         self.ink(0xff00_0000 | rgb);
-        CGContext::fill_rect(c, area);
-        CGContext::restore_g_state(c);
-    }
-}
-
-/// The icons of Windows by their number in the font "Segoe Fluent Icons", and the symbol of macOS that means the same.
-/// A second name is for versions of macOS that do not have the first one yet.
-const SYMBOLS: [(char, &str, &str); 77] = [
-    ('\u{E700}', "line.3.horizontal", ""), ('\u{E706}', "sun.max", ""), ('\u{E708}', "moon", ""), ('\u{E70F}', "pencil", ""), ('\u{E710}', "plus", ""),
-    ('\u{E711}', "xmark", ""), ('\u{E712}', "ellipsis", ""), ('\u{E713}', "gearshape", ""), ('\u{E714}', "film", ""), ('\u{E716}', "person.2", ""),
-    ('\u{E718}', "pin", ""), ('\u{E719}', "bag", ""), ('\u{E71B}', "link", ""), ('\u{E721}', "magnifyingglass", ""), ('\u{E727}', "theatermasks", ""),
-    ('\u{E72A}', "chevron.right", ""), ('\u{E72B}', "chevron.left", ""), ('\u{E72C}', "arrow.clockwise", ""), ('\u{E72E}', "lock.fill", ""),
-    ('\u{E733}', "nosign", ""), ('\u{E734}', "star", ""), ('\u{E735}', "star.fill", ""), ('\u{E736}', "book", ""), ('\u{E737}', "macwindow", ""),
-    ('\u{E738}', "minus", ""), ('\u{E73E}', "checkmark", ""), ('\u{E740}', "arrow.up.left.and.arrow.down.right", ""), ('\u{E749}', "printer", ""),
-    ('\u{E74D}', "trash", ""), ('\u{E74E}', "square.and.arrow.down", ""), ('\u{E74F}', "speaker.slash", ""), ('\u{E765}', "keyboard", ""),
-    ('\u{E767}', "speaker.wave.2", ""), ('\u{E768}', "play", ""), ('\u{E769}', "pause", ""), ('\u{E76B}', "chevron.left", ""), ('\u{E76C}', "chevron.right", ""),
-    ('\u{E76E}', "face.smiling", ""), ('\u{E771}', "paintbrush", ""), ('\u{E774}', "globe", ""), ('\u{E77A}', "pin.slash", ""), ('\u{E77B}', "person", ""),
-    ('\u{E77F}', "doc.on.clipboard", ""), ('\u{E790}', "paintpalette", ""), ('\u{E7A6}', "arrow.uturn.forward", ""), ('\u{E7A7}', "arrow.uturn.backward", ""),
-    ('\u{E7BA}', "exclamationmark.triangle", ""), ('\u{E7C4}', "rectangle.stack", ""), ('\u{E7E8}', "power", ""), ('\u{E7F8}', "laptopcomputer", ""),
-    ('\u{E80F}', "house", ""), ('\u{E81C}', "clock.arrow.circlepath", ""), ('\u{E823}', "clock", ""), ('\u{E896}', "arrow.down.to.line", ""),
-    ('\u{E8A3}', "plus.magnifyingglass", ""), ('\u{E8A4}', "books.vertical", ""), ('\u{E8A7}', "rectangle.on.rectangle", ""), ('\u{E8AC}', "character.cursor.ibeam", ""),
-    ('\u{E8B3}', "selection.pin.in.out", ""), ('\u{E8B7}', "folder", ""), ('\u{E8B9}', "photo", ""), ('\u{E8BB}', "xmark", ""), ('\u{E8C6}', "scissors", ""),
-    ('\u{E8C8}', "doc.on.doc", ""), ('\u{E8D6}', "music.note", ""), ('\u{E8DE}', "folder", ""), ('\u{E8E5}', "doc", ""), ('\u{E8F4}', "folder.badge.plus", ""),
-    ('\u{E8FD}', "list.bullet", ""), ('\u{E90C}', "sidebar.left", ""), ('\u{E90D}', "sidebar.right", ""), ('\u{E916}', "timer", ""),
-    ('\u{E91B}', "photo.on.rectangle", ""), ('\u{E943}', "chevron.left.forwardslash.chevron.right", ""), ('\u{E946}', "info.circle", ""),
-    ('\u{E950}', "memorychip", ""), ('\u{EA18}', "shield", ""),
-];
-const MORE: [(char, &str, &str); 9] = [
-    ('\u{EA3B}', "circle.fill", ""), ('\u{EA86}', "puzzlepiece.extension", ""), ('\u{EA8F}', "bell", ""),
-    ('\u{E722}', "camera", ""), ('\u{E720}', "mic", ""), ('\u{E707}', "location", ""), ('\u{E8D7}', "key", ""),
-    ('\u{EC4A}', "gauge.with.dots.needle.67percent", "speedometer"), ('\u{ECAD}', "flame", ""),
-];
-const LAST: [(char, &str, &str); 2] = [('\u{EFFF}', "leaf", ""), ('\u{F2B7}', "translate", "character.bubble")];
-
-/// Symbol of macOS for an icon number of Windows.
-fn named(g: char) -> Option<Retained<NSImage>> {
-    let (_, a, b) = SYMBOLS.iter().chain(&MORE).chain(&LAST).find(|s| s.0 == g)?;
-    [a, b].into_iter().filter(|n| !n.is_empty()).find_map(|n| NSImage::imageWithSystemSymbolName_accessibilityDescription(&NSString::from_str(n), None))
-}
-
-type Masks = HashMap<(char, i32), Option<CFRetained<CGImage>>>;
-
-/// The shape of an icon as a gray picture, white where the color goes. Kept, because every frame draws the same ones.
-fn mask(g: char, px: f64) -> Option<CFRetained<CGImage>> {
-    thread_local! {
-        static SEEN: RefCell<Masks> = RefCell::default();
-    }
-    let key = (g, (px * 4.0) as i32);
-    if let Some(m) = SEEN.with_borrow(|s| s.get(&key).cloned()) {
-        return m;
-    }
-    let made = named(g).and_then(|i| {
-        // SAFETY: a constant of the framework.
-        let size = NSImageSymbolConfiguration::configurationWithPointSize_weight(px, unsafe { NSFontWeightRegular });
-        let i = i.imageWithSymbolConfiguration(&size)?;
-        let s = i.size();
-        let (w, h) = (s.width.ceil().max(1.0) as usize, s.height.ceil().max(1.0) as usize);
-        let gray = CGColorSpace::new_device_gray()?;
-        // SAFETY: CoreGraphics allocates the memory itself; both bitmaps are `w` by `h`.
-        unsafe {
-            let c = CGBitmapContextCreate(null_mut(), w, h, 8, w * 4, Some(&srgb()), CLEAR)?;
-            NSGraphicsContext::saveGraphicsState_class();
-            NSGraphicsContext::setCurrentContext(Some(&NSGraphicsContext::graphicsContextWithCGContext_flipped(&c, false)));
-            i.drawInRect(NSRect::new(NSPoint::new((w as f64 - s.width) / 2.0, (h as f64 - s.height) / 2.0), s));
-            NSGraphicsContext::restoreGraphicsState_class();
-            // The symbol has a color of its own choosing; only its coverage counts.
-            let to = CGBitmapContextCreate(null_mut(), w, h, 8, w, Some(&gray), CGImageAlphaInfo::None.0)?;
-            let from = std::slice::from_raw_parts(CGBitmapContextGetData(Some(&c)) as *const u32, w * h);
-            let out = std::slice::from_raw_parts_mut(CGBitmapContextGetData(Some(&to)) as *mut u8, w * h);
-            out.iter_mut().zip(from).for_each(|(o, f)| *o = (f >> 24) as u8);
-            CGBitmapContextCreateImage(Some(&to))
+        CGContext::begin_path(c);
+        for one in all {
+            for (i, p) in one.iter().enumerate() {
+                let (x, y) = (x + p.0 as f64 * k, y + p.1 as f64 * k);
+                if i == 0 { CGContext::move_to_point(c, x, y) } else { CGContext::add_line_to_point(c, x, y) }
+            }
+            CGContext::close_path(c);
         }
-    });
-    SEEN.with_borrow_mut(|s| {
-        if s.len() > 600 {
-            s.clear(); // after many changes of the interface size
-        }
-        s.insert(key, made.clone());
-    });
-    made
+        CGContext::fill_path(c);
+    }
 }
 
 #[path = "../../src/mark.rs"]
 #[allow(dead_code)] // what macOS draws with curves of its own is only for the test
 pub mod mark;
+#[path = "../../src/glyph.rs"]
+pub mod glyph;
 
 #[cfg(test)]
 mod tests {
@@ -767,26 +692,12 @@ mod tests {
         assert!(!f("Gennium مرحبا") && !f("https://ar.wikipedia.org/wiki/مصر") && !f("123 !") && !f(""));
     }
 
-    /// Every icon the shared code draws must have a symbol here, and macOS must know it.
-    #[test]
-    fn semua_ikon_ada() {
-        for src in [include_str!("../../src/app.rs"), include_str!("../../src/ui.rs"), include_str!("../../src/dl.rs"), include_str!("../../src/ext.rs"), include_str!("../../src/intro.rs"), include_str!("../../src/media.rs")] {
-            for part in src.split("\\u{").skip(1) {
-                let Some(c) = part.split('}').next().and_then(|h| u32::from_str_radix(h, 16).ok()).and_then(char::from_u32) else { continue };
-                // The three window buttons are those of macOS itself.
-                if ('\u{E000}'..='\u{F8FF}').contains(&c) && !matches!(c, '\u{E921}' | '\u{E922}' | '\u{E923}') {
-                    assert!(named(c).is_some(), "{:x}", c as u32);
-                }
-            }
-        }
-    }
-
     fn at(s: &Surface, x: i32, y: i32) -> u32 {
         assert!(x < s.w && y < s.h);
         unsafe { *s.data().add((y * s.w + x) as usize) & 0xff_ffff }
     }
 
-    /// Positions, gradients, copies, and letters land where they should, the right way up.
+    /// Positions, copies, and letters land where they should, the right way up.
     #[test]
     fn melukis() {
         let s = Surface::new(HDC::default(), 100, 60);
@@ -794,7 +705,8 @@ mod tests {
         c.fill(&rect(0, 0, 100, 60), 0x102030);
         c.fill(&rect(10, 5, 20, 10), 0xff0000);
         assert_eq!((at(&s, 10, 5), at(&s, 29, 14), at(&s, 30, 14), at(&s, 10, 15)), (0xff0000, 0xff0000, 0x102030, 0x102030));
-        c.round2(&rect(0, 20, 100, 10), 0, 0xff00_0000, 0xffff_ffff);
+        c.fill(&rect(0, 20, 50, 10), 0);
+        c.fill(&rect(50, 20, 50, 10), 0xff_ffff);
         assert!(at(&s, 5, 25) & 255 < 40 && at(&s, 95, 25) & 255 > 215);
         let t = Surface::new(HDC::default(), 40, 40);
         s.copy_to(t.dc, -10, -5);
@@ -823,10 +735,33 @@ mod tests {
         assert!((x - 20).abs() < 3 && (y - 20).abs() < 3, "{x} {y}");
     }
 
+    /// Run with GENNIUM_PRATINJAU=folder to save one BMP with every icon, by day and by night, in the size of the toolbar
+    /// at twice the pixels and three times larger.
+    #[test]
+    fn lembar_ikon() {
+        let Some(dir) = std::env::var_os("GENNIUM_PRATINJAU") else { return };
+        let all: Vec<char> = include_str!("../../assets/icons.txt").lines().filter(|l| !l.starts_with('#')).filter_map(|l| char::from_u32(u32::from_str_radix(l.split(' ').next()?, 16).ok()?)).collect();
+        let (cols, cell) = (14, 100);
+        let rows = (all.len() as i32 + cols - 1) / cols;
+        let s = Surface::new(HDC::default(), cols * cell, rows * cell * 2);
+        let c = Canvas::new(&s);
+        let (small, large) = (Font::new(28, 400, true), Font::new(44, 400, true));
+        for (night, back, ink) in [(0, 0xdbe4e2, 0x0b2229), (1, 0x07202a, 0xe6ecea)] {
+            c.fill(&rect(0, night * rows * cell, cols * cell, rows * cell), back);
+            for (i, g) in all.iter().enumerate() {
+                let (x, y) = (i as i32 % cols * cell, (night * rows + i as i32 / cols) * cell);
+                c.text(&g.to_string(), &rect(x, y, 60, cell), &large, ink, CENTER);
+                c.text(&g.to_string(), &rect(x + 58, y, 40, cell), &small, ink, CENTER);
+            }
+        }
+        let px: Vec<u32> = (0..s.w * s.h).map(|i| at(&s, i % s.w, i / s.w)).collect();
+        std::fs::write(std::path::Path::new(&dir).join("ikon.bmp"), crate::scene::bmp(&px, s.w as usize, s.h as usize)).unwrap();
+    }
+
     #[test]
     fn mengukur() {
         let (c, f) = (Canvas::measure(HDC::default()), Font::new(20, 400, false));
-        assert!(c.text_width("Gennium", &f) > c.text_width("Mad", &f) && c.text_width("", &f) == 0);
+        assert!(c.text_width("Gennium", &f) > c.text_width("Gen", &f) && c.text_width("", &f) == 0);
         let (one, more) = (c.para_height("satu", 400, &f), c.para_height("satu dua tiga empat lima enam", 80, &f));
         assert!(more >= one * 3 && c.para_height("a\nb", 400, &f) == one * 2, "{one} {more}");
     }

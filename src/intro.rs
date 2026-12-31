@@ -110,7 +110,7 @@ impl App {
         }
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
-        let (ga, gb) = self.grad();
+        let ga = op(look::accent(true));
         let dark = if step == 0 { 235.0 - 105.0 * ease(t / 1.6) } else { 110.0 };
         c.shade(&all, (dark as u32) << 24 | look::VEIL);
         if step == 0 {
@@ -124,7 +124,7 @@ impl App {
                 let dw = if on { s(26) } else { s(8) };
                 let x = w / 2 - s(4 + 9 * count) + n * s(18) + if n + 1 > step as i32 { s(18) } else { 0 };
                 let r = rect(x, h - s(34), dw, s(8));
-                if on { c.round2(&r, s(4), ga, gb) } else { c.round(&r, s(4), 0x66ffffff) }
+                if on { c.round(&r, s(4), ga) } else { c.round(&r, s(4), 0x66ffffff) }
             }
         }
         // the window buttons stay
@@ -142,7 +142,7 @@ impl App {
     fn paint_hello(&mut self, c: &Canvas, w: i32, h: i32, t: f32) {
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
-        let (ga, gb) = self.grad();
+        let ga = op(look::accent(true));
         // stars rising
         for n in 0..54u32 {
             let r = |k: u32| ((n * 7919 + k * 104_729) % 1000) as f32 / 1000.0;
@@ -151,7 +151,7 @@ impl App {
             let x = w as f32 * r(3) + (t * (0.6 + r(4)) + r(5) * 6.3).sin() * s(26) as f32;
             let d = s(2) + (r(6) * s(5) as f32) as i32;
             let a = ((life * std::f32::consts::PI).sin() * 210.0 * ease(t / 1.2)) as u32;
-            c.round(&rect(x as i32, y as i32, d, d), d / 2, a << 24 | lerp(ga & 0xffffff, gb & 0xffffff, r(7)));
+            c.round(&rect(x as i32, y as i32, d, d), d / 2, a << 24 | ga & 0xffffff);
         }
         // The languages take as many lines as they need, and everything above moves up for them.
         let n = crate::lang::ORDER.map(|i| crate::lang::LANGS[i].0);
@@ -174,7 +174,7 @@ impl App {
             if p > 0.0 && p < 1.0 {
                 let r = (s(70) as f32 + s(1) as f32 * reach * ease(p)) as i32;
                 let a = ((1.0 - p) * 170.0) as u32;
-                c.arc(&rect(cx - r, cy - r, r * 2, r * 2), s(3), a << 24 | gb & 0xffffff, 0.0, 360.0);
+                c.arc(&rect(cx - r, cy - r, r * 2, r * 2), s(3), a << 24 | ga & 0xffffff, 0.0, 360.0);
             }
         }
         let grow = bounce((t - 0.15) / 0.75);
@@ -253,15 +253,13 @@ impl App {
         match ask {
             Ask::Mood => {
                 let tw = (iw - s(24)) / 3;
-                let th = (tw * 9 / 16).min((ch - s(AROUND + 2 * UNDER + 6 + 2 * ROW)) / 2).max(s(20));
+                let th = (tw * 9 / 16).min((ch - s(AROUND + 2 * UNDER + 6 + ROW)) / 2).max(s(20));
                 self.make_thumbs(buf.dc, tw, th);
                 for i in 0..scene::NAMES.len() as i32 {
                     let r = rect(l + (i % 3) * (tw + s(12)), yy + (i / 3) * (th + s(UNDER)), tw, th);
                     self.wall_tile(c, buf, r, i as usize, k.page);
                 }
                 yy += 2 * (th + s(UNDER)) + s(6);
-                self.accent_row(c, rect(l, yy, iw, rh));
-                yy += rh;
                 self.mode_row(c, rect(l, yy, iw, rh));
             }
             Ask::Habits => {

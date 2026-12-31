@@ -10,6 +10,8 @@ use windows::Win32::UI::Shell::SHCreateMemStream;
 
 #[path = "mark.rs"]
 pub mod mark;
+#[path = "glyph.rs"]
+pub mod glyph;
 use mark::Point;
 
 pub fn rect(x: i32, y: i32, w: i32, h: i32) -> RECT {
@@ -156,26 +158,18 @@ impl Drop for Surface {
     }
 }
 
-pub struct Font(pub HFONT);
+/// `1`: the size of an icon in pixels, or 0 for letters.
+pub struct Font(pub HFONT, i32);
 
 impl Font {
     pub fn new(px: i32, weight: i32, icon: bool) -> Self {
-        // The Windows 11 icon font when available; its predecessor on Windows 10.
-        let has = |f: &str| {
-            let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
-            std::path::Path::new(&root).join("Fonts").join(f).exists()
-        };
-        let face = match icon {
-            true if has("SegoeIcons.ttf") => w!("Segoe Fluent Icons"),
-            true => w!("Segoe MDL2 Assets"),
-            _ => w!("Segoe UI"),
-        };
-        Self(unsafe {
+        let f = unsafe {
             CreateFontW(
                 -px, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                CLIP_DEFAULT_PRECIS, FONT_QUALITY(CLEARTYPE_NATURAL_QUALITY as u8), 0, face,
+                CLIP_DEFAULT_PRECIS, FONT_QUALITY(CLEARTYPE_NATURAL_QUALITY as u8), 0, w!("Segoe UI"),
             )
-        })
+        };
+        Self(f, if icon { px.max(1) } else { 0 })
     }
 }
 
@@ -315,13 +309,8 @@ impl Canvas {
 
     /// Rounded rectangle; color 0xAARRGGBB.
     pub fn round(&self, r: &RECT, radius: i32, argb: u32) {
-        self.round2(r, radius, argb, argb);
-    }
-
-    /// Rounded rectangle with a color gradient from left to right.
-    pub fn round2(&self, r: &RECT, radius: i32, argb: u32, argb2: u32) {
         let r = &self.at(r);
-        self.shape(r, argb, argb2, |p| add_round(p, r, radius));
+        self.shape(r, argb, |p| add_round(p, r, radius));
     }
 
     /// Fill outlines from `mark.rs`; `put` turns their grid into pixels.
@@ -345,7 +334,7 @@ impl Canvas {
         self.plain(all, &|p| PointF { X: if self.flip == 0 { p.0 } else { self.flip as f32 - p.0 }, Y: p.1 }, argb);
     }
 
-    /// A comet in the middle of `r`, in place of the flame of the icon font.
+    /// A comet in the middle of `r`.
     fn comet(&self, r: &RECT, px: i32, rgb: u32) {
         let k = px as f32;
         let (x, y) = ((r.left + r.right) as f32 / 2.0 - k / 2.0, (r.top + r.bottom) as f32 / 2.0 - k / 2.0);
@@ -358,6 +347,25 @@ impl Canvas {
         self.plain(&mark::leaf(), &|p| PointF { X: x + p.0 * k, Y: y + p.1 * k }, 0xff00_0000 | rgb);
     }
 
+    /// One icon in the middle of `r`.
+    fn symbol(&self, g: char, r: &RECT, px: i32, rgb: u32) {
+        let Some(all) = glyph::of(g) else { return };
+        let k = px as f32 * glyph::ROOM;
+        let (x, y) = ((r.left + r.right) as f32 / 2.0 - k / 2.0, (r.top + r.bottom) as f32 / 2.0 - k / 2.0);
+        unsafe {
+            let (mut brush, mut path): (*mut GpSolidFill, _) = (null_mut(), null_mut());
+            GdipCreateSolidFill(0xff00_0000 | rgb, &mut brush);
+            GdipCreatePath(FillModeWinding, &mut path);
+            for one in all.iter() {
+                let p: Vec<PointF> = one.iter().map(|p| PointF { X: x + p.0 * k, Y: y + p.1 * k }).collect();
+                GdipAddPathPolygon(path, p.as_ptr(), p.len() as i32);
+            }
+            GdipFillPath(self.g, brush as _, path);
+            GdipDeletePath(path);
+            GdipDeleteBrush(brush as _);
+        }
+    }
+
     /// Whether what is painted here so far is dark.
     fn dark_at(&self, x: i32, y: i32) -> bool {
         // 0x00BBGGRR; all bits set outside the surface.
@@ -366,10 +374,10 @@ impl Canvas {
     }
 
     /// Rounded outline `t` thick, drawn inside `r`.
-    pub fn ring(&self, r: &RECT, radius: i32, t: i32, argb: u32, argb2: u32) {
+    pub fn ring(&self, r: &RECT, radius: i32, t: i32, argb: u32) {
         let r = &self.at(r);
         let inner = RECT { left: r.left + t, top: r.top + t, right: r.right - t, bottom: r.bottom - t };
-        self.shape(r, argb, argb2, |p| {
+        self.shape(r, argb, |p| {
             add_round(p, r, radius);
             add_round(p, &inner, radius - t);
         });
@@ -378,29 +386,20 @@ impl Canvas {
     /// Cover the four corners of `r` with the background color, so that the image inside looks rounded.
     pub fn corners(&self, r: &RECT, radius: i32, argb: u32) {
         let r = &self.at(r);
-        self.shape(r, argb, argb, |p| {
+        self.shape(r, argb, |p| {
             unsafe { GdipAddPathRectangleI(p, r.left - 1, r.top - 1, r.right - r.left + 2, r.bottom - r.top + 2) };
             add_round(p, r, radius);
         });
     }
 
-    /// `r` is already the real position; only the gradient direction is still mirrored here.
-    fn shape(&self, r: &RECT, argb: u32, argb2: u32, build: impl FnOnce(*mut GpPath)) {
-        let (argb, argb2) = if self.flip == 0 { (argb, argb2) } else { (argb2, argb) };
-        let (w, h) = (r.right - r.left, r.bottom - r.top);
-        if w <= 0 || h <= 0 {
+    /// `r` is already the real position.
+    fn shape(&self, r: &RECT, argb: u32, build: impl FnOnce(*mut GpPath)) {
+        if r.right <= r.left || r.bottom <= r.top {
             return;
         }
         unsafe {
             let (mut brush, mut path): (*mut GpSolidFill, _) = (null_mut(), null_mut());
-            if argb == argb2 {
-                GdipCreateSolidFill(argb, &mut brush);
-            } else {
-                let gr = Rect { X: r.left - 1, Y: r.top - 1, Width: w + 2, Height: h + 2 };
-                let mut grad = null_mut();
-                GdipCreateLineBrushFromRectI(&gr, argb, argb2, LinearGradientModeHorizontal, WrapModeTileFlipXY, &mut grad);
-                brush = grad as _;
-            }
+            GdipCreateSolidFill(argb, &mut brush);
             GdipCreatePath(FillModeAlternate, &mut path);
             build(path);
             GdipFillPath(self.g, brush as _, path);
@@ -470,13 +469,15 @@ impl Canvas {
     }
 
     pub fn text(&self, s: &str, r: &RECT, font: &Font, rgb: u32, align: DRAW_TEXT_FORMAT) {
-        if s == "\u{ECAD}" {
-            return self.comet(&self.at(r), self.text_width(s, font), rgb);
-        }
-        if s == "\u{EFFF}" {
-            return self.leaf(&self.at(r), self.text_width("\u{ECAD}", font), rgb);
-        }
         let s = if self.flip == 0 { s } else { turned(s) };
+        if let (1.., Some(g)) = (font.1, s.chars().next().filter(|c| ('\u{E000}'..='\u{F8FF}').contains(c))) {
+            let r = self.at(r);
+            return match g {
+                '\u{ECAD}' => self.comet(&r, font.1, rgb),
+                '\u{EFFF}' => self.leaf(&r, font.1, rgb),
+                _ => self.symbol(g, &r, font.1, rgb),
+            };
+        }
         let marked = if reading(s) != DT_LEFT { crate::lang::hold_units(s) } else { String::new() };
         let mut buf: Vec<u16> = if marked.is_empty() { s } else { &marked }.encode_utf16().take(400).collect();
         if buf.is_empty() {
@@ -521,6 +522,9 @@ impl Canvas {
     }
 
     pub fn text_width(&self, s: &str, font: &Font) -> i32 {
+        if font.1 > 0 {
+            return font.1;
+        }
         let mut buf: Vec<u16> = s.encode_utf16().take(200).collect();
         if buf.is_empty() {
             return 0;

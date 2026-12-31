@@ -4,8 +4,6 @@
 
 `mac/ekstensi/ublock-origin-lite.crx` is [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home), © Raymond Hill, as published in the Chrome Web Store. It is a program of its own, unchanged, under the [GNU General Public License v3](https://www.gnu.org/licenses/gpl-3.0.html); its license is inside the package.
 
-`linux/icons.txt` holds shapes of the [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons), © Microsoft Corporation, taken over by `tools/fluent.py` under the MIT License, whose text is the one below.
-
 Gennium is based on earlier code under the MIT License:
 
 > MIT License

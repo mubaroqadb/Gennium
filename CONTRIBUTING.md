@@ -36,7 +36,7 @@ For anything larger than a small fix, open an issue first so we can agree on the
 | --- | --- |
 | `src/` | The browser, shared by all editions: window, tabs, drawing, settings, start page, and extensions |
 | `src/look.rs` | Name, colors, and page addresses |
-| `src/scene.rs`, `src/sky.rs`, `src/orbs.rs`, `src/mark.rs` | The wallpapers, the sky above the built-in pages, and the shapes of the logo, the comet, and the leaf |
+| `src/scene.rs`, `src/sky.rs`, `src/orbs.rs`, `src/mark.rs`, `src/glyph.rs` | The wallpapers, the sky above the built-in pages, the shapes of the logo, the comet, and the leaf, and the icons |
 | `src/engine.rs` | WebView2 |
 | `src/webkit.rs`, `src/socks.rs` | Scripts for pages in WebKit, and the proxy for encrypted DNS, both on macOS and Linux |
 | `src/climb.rs`, `src/doh.rs` | HTTPS first, and encrypted DNS |
@@ -52,7 +52,7 @@ For anything larger than a small fix, open an issue first so we can agree on the
 | `linux/` | The Linux edition: WebKitGTK and GTK 4; see [its own page](linux/README.md) |
 | `win/` | Types and numbers of Windows that the shared code uses, for the systems that do not have them |
 | `setup/` | The installer and uninstaller for Windows, and the installers in one line for all systems: `install.sh` and `install.ps1`, which every build tries with `try.sh` |
-| `assets/` | Icons (made by `tools/icons.py`; those of the interface on Linux by `tools/fluent.py`), the ad blocker, and the texts of the interface |
+| `assets/` | Icons (made by `tools/icons.py`; those of the interface are lines in `icons.txt`), the ad blocker, and the texts of the interface |
 | `store/` | Packaging for the Microsoft Store |
 | `site/` | The look of [the website](https://mubaroqadb.github.io/Gennium/); `tools/site.py` makes its pages from the README files |
 | `docs/` | The README in other languages with its pictures, and designs for larger changes, such as [the extension store](docs/extension-store.md) |

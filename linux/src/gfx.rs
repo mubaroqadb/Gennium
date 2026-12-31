@@ -357,13 +357,8 @@ impl Canvas {
 
     /// Rounded rectangle; color 0xAARRGGBB.
     pub fn round(&self, r: &RECT, radius: i32, argb: u32) {
-        self.round2(r, radius, argb, argb);
-    }
-
-    /// Rounded rectangle with a color gradient from left to right.
-    pub fn round2(&self, r: &RECT, radius: i32, argb: u32, argb2: u32) {
         let r = &self.at(r);
-        self.shape(r, argb, argb2, |c| Self::add_round(c, r, radius));
+        self.shape(r, argb, |c| Self::add_round(c, r, radius));
     }
 
     /// Outlines in pixels, in one color.
@@ -382,10 +377,10 @@ impl Canvas {
     }
 
     /// Rounded outline `t` thick, drawn inside `r`.
-    pub fn ring(&self, r: &RECT, radius: i32, t: i32, argb: u32, argb2: u32) {
+    pub fn ring(&self, r: &RECT, radius: i32, t: i32, argb: u32) {
         let r = &self.at(r);
         let inner = RECT { left: r.left + t, top: r.top + t, right: r.right - t, bottom: r.bottom - t };
-        self.shape(r, argb, argb2, |c| {
+        self.shape(r, argb, |c| {
             Self::add_round(c, r, radius);
             Self::add_round(c, &inner, radius - t);
         });
@@ -394,7 +389,7 @@ impl Canvas {
     /// Cover the four corners of `r` with the background color, so that the image inside looks rounded.
     pub fn corners(&self, r: &RECT, radius: i32, argb: u32) {
         let r = &self.at(r);
-        self.shape(r, argb, argb, |c| {
+        self.shape(r, argb, |c| {
             c.rectangle(r.left as f64 - 1.0, r.top as f64 - 1.0, (r.right - r.left) as f64 + 2.0, (r.bottom - r.top) as f64 + 2.0);
             Self::add_round(c, r, radius);
         });
@@ -418,16 +413,10 @@ impl Canvas {
         c.close_path();
     }
 
-    /// Fill what `build` adds to the path; parts that overlap cancel out. `r` is already the real position; only the
-    /// gradient direction is still mirrored here.
-    fn shape(&self, r: &RECT, argb: u32, argb2: u32, build: impl Fn(&Context)) {
+    /// Fill what `build` adds to the path; parts that overlap cancel out. `r` is already the real position.
+    fn shape(&self, r: &RECT, argb: u32, build: impl Fn(&Context)) {
         let Some(c) = self.c.as_ref().filter(|_| r.right > r.left && r.bottom > r.top) else { return };
-        if argb == argb2 {
-            Self::ink(c, argb);
-        } else {
-            let (a, b) = if self.flip == 0 { (argb, argb2) } else { (argb2, argb) };
-            Self::blend(c, &[(a, 0.0), (b, 1.0)], (r.left as f64, 0.0), (r.right as f64, 0.0));
-        }
+        Self::ink(c, argb);
         c.new_path();
         c.set_fill_rule(FillRule::EvenOdd);
         build(c);
@@ -628,62 +617,35 @@ impl Canvas {
         if g == '\u{ECAD}' {
             return Self::comet(c, r, px, rgb);
         }
-        let Some(path) = icons().get(&g) else { return };
-        // The drawings leave a margin of a tenth on every side, unlike the letters of the font on Windows.
-        let k = px * 1.2 / 20.0;
-        let _ = c.save();
-        c.translate(((r.left + r.right) as f64 / 2.0 - 10.0 * k).round(), ((r.top + r.bottom) as f64 / 2.0 - 10.0 * k).round());
-        c.scale(k, k);
-        c.new_path();
-        c.set_fill_rule(FillRule::EvenOdd);
-        for step in path {
-            match *step {
-                Step::Move(x, y) => c.move_to(x, y),
-                Step::Line(x, y) => c.line_to(x, y),
-                Step::Curve([a, b, d, e, x, y]) => c.curve_to(a, b, d, e, x, y),
-                Step::Close => c.close_path(),
-            }
+        if g == '\u{EFFF}' {
+            return Self::lines(c, &mark::leaf(), r, px, rgb);
         }
-        Self::ink(c, 0xff00_0000 | rgb);
-        let _ = c.fill();
-        let _ = c.restore();
+        let Some(all) = glyph::of(g) else { return };
+        Self::lines(c, &all, r, px * glyph::ROOM as f64, rgb);
     }
-}
 
-enum Step {
-    Move(f64, f64),
-    Line(f64, f64),
-    Curve([f64; 6]),
-    Close,
-}
-
-/// The outlines of the icons, by their number in the font "Segoe Fluent Icons" of Windows; see `tools/fluent.py`.
-fn icons() -> &'static HashMap<char, Vec<Step>> {
-    static ALL: OnceLock<HashMap<char, Vec<Step>>> = OnceLock::new();
-    ALL.get_or_init(|| {
-        let lines = include_str!("../icons.txt").lines().filter(|l| !l.starts_with('#'));
-        lines
-            .filter_map(|l| {
-                let (code, path) = l.split_once('|')?;
-                let mut out = Vec::new();
-                for part in path.split_inclusive(|c: char| c.is_ascii_alphabetic()).collect::<Vec<_>>().windows(2) {
-                    let n: Vec<f64> = part[1].trim_end_matches(|c: char| c.is_ascii_alphabetic()).split(' ').filter_map(|n| n.parse().ok()).collect();
-                    out.push(match (part[0].chars().last()?, n.as_slice()) {
-                        ('M', &[x, y]) => Step::Move(x, y),
-                        ('L', &[x, y]) => Step::Line(x, y),
-                        ('C', n) => Step::Curve(n.try_into().ok()?),
-                        _ => Step::Close,
-                    });
-                }
-                Some((char::from_u32(u32::from_str_radix(code, 16).ok()?)?, out))
-            })
-            .collect()
-    })
+    /// Outlines on a grid of 1 x 1, `k` large in the middle of `r`; where they overlap they are one shape.
+    fn lines(c: &Context, all: &[Vec<mark::Point>], r: &RECT, k: f64, rgb: u32) {
+        let (x, y) = ((r.left + r.right) as f64 / 2.0 - k / 2.0, (r.top + r.bottom) as f64 / 2.0 - k / 2.0);
+        Self::ink(c, 0xff00_0000 | rgb);
+        c.set_fill_rule(FillRule::Winding);
+        c.new_path();
+        for one in all {
+            for (i, p) in one.iter().enumerate() {
+                let (x, y) = (x + p.0 as f64 * k, y + p.1 as f64 * k);
+                if i == 0 { c.move_to(x, y) } else { c.line_to(x, y) }
+            }
+            c.close_path();
+        }
+        let _ = c.fill();
+    }
 }
 
 #[path = "../../src/mark.rs"]
 #[allow(dead_code)] // the shapes that are drawn with curves here
 pub mod mark;
+#[path = "../../src/glyph.rs"]
+pub mod glyph;
 
 #[cfg(test)]
 mod tests {
@@ -700,20 +662,7 @@ mod tests {
         assert!(!f("Gennium مرحبا") && !f("https://ar.wikipedia.org/wiki/مصر") && !f("123 !") && !f(""));
     }
 
-    /// Every icon the shared code draws must have an outline here.
-    #[test]
-    fn semua_ikon_ada() {
-        for src in [include_str!("../../src/app.rs"), include_str!("../../src/ui.rs"), include_str!("../../src/dl.rs"), include_str!("../../src/ext.rs"), include_str!("../../src/intro.rs"), include_str!("../../src/media.rs")] {
-            for part in src.split("\\u{").skip(1) {
-                let Some(c) = part.split('}').next().and_then(|h| u32::from_str_radix(h, 16).ok()).and_then(char::from_u32) else { continue };
-                if ('\u{E000}'..='\u{F8FF}').contains(&c) && c != '\u{ECAD}' {
-                    assert!(icons().get(&c).is_some_and(|p| p.len() > 3), "{:x}", c as u32);
-                }
-            }
-        }
-    }
-
-    /// Positions, gradients, copies, and letters land where they should, the right way up.
+    /// Positions, copies, and letters land where they should, the right way up.
     #[test]
     fn melukis() {
         let s = Surface::new(HDC::default(), 100, 60);
@@ -721,7 +670,8 @@ mod tests {
         c.fill(&rect(0, 0, 100, 60), 0x102030);
         c.fill(&rect(10, 5, 20, 10), 0xff0000);
         assert_eq!((at(&s, 10, 5), at(&s, 29, 14), at(&s, 30, 14), at(&s, 10, 15)), (0xff0000, 0xff0000, 0x102030, 0x102030));
-        c.round2(&rect(0, 20, 100, 10), 0, 0xff00_0000, 0xffff_ffff);
+        c.fill(&rect(0, 20, 50, 10), 0);
+        c.fill(&rect(50, 20, 50, 10), 0xff_ffff);
         assert!(at(&s, 5, 25) & 255 < 40 && at(&s, 95, 25) & 255 > 215);
         let t = Surface::new(HDC::default(), 40, 40);
         s.copy_to(t.dc, -10, -5);
@@ -753,7 +703,7 @@ mod tests {
     #[test]
     fn mengukur() {
         let (c, f) = (Canvas::measure(HDC::default()), Font::new(20, 400, false));
-        assert!(c.text_width("Gennium", &f) > c.text_width("Mad", &f) && c.text_width("", &f) == 0);
+        assert!(c.text_width("Gennium", &f) > c.text_width("Gen", &f) && c.text_width("", &f) == 0);
         let (one, more) = (c.para_height("satu", 400, &f), c.para_height("satu dua tiga empat lima enam", 80, &f));
         assert!(more >= one * 3 && c.para_height("a\nb", 400, &f) == one * 2, "{one} {more}");
     }

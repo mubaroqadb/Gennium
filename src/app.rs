@@ -595,20 +595,9 @@ struct Colors { bar: u32, field: u32, text: u32, dim: u32, hover: u32, page: u32
 
 /// Colors of the bar, cards, and background for one theme: a neutral base mixed with the theme's own color. Light
 /// mode is deliberately soft gray instead of white, so that it does not glare.
-fn colors(theme: usize, dark: bool, black: bool) -> Colors {
-    if let Some([bar, field, text, dim, hover, page]) = look::base(theme, dark, black) {
-        return Colors { bar, field, text, dim, hover, page };
-    }
-    let tint = ui::THEMES[theme.min(ui::THEMES.len() - 1)].3;
-    let m = |base: u32, t: f32| ui::lerp(base, tint, t);
-    if black {
-        // Pure black: OLED pixels are really off.
-        Colors { bar: 0, field: m(0x121115, 0.10), text: 0xebe8f0, dim: m(0xb4b1ba, 0.12), hover: m(0x2a292f, 0.22), page: 0 }
-    } else if dark {
-        Colors { bar: m(0x141318, 0.08), field: m(0x232228, 0.13), text: 0xebe8f0, dim: m(0xb4b1ba, 0.12), hover: m(0x323138, 0.22), page: m(0x0f0e12, 0.045) }
-    } else {
-        Colors { bar: m(0xd3d1d7, 0.10), field: m(0xecebee, 0.05), text: 0x2f2b36, dim: m(0x48444f, 0.12), hover: m(0xc3c1c9, 0.18), page: m(0xdddbe0, 0.07) }
-    }
+fn colors(dark: bool, black: bool) -> Colors {
+    let [bar, field, text, dim, hover, page] = look::colors(dark, black);
+    Colors { bar, field, text, dim, hover, page }
 }
 /// Height of the notification card below the toolbar.
 const NOTICE: i32 = 66;
@@ -1042,7 +1031,7 @@ impl App {
         v * self.dpi / 96
     }
     fn col(&self) -> Colors {
-        colors(self.set.accent, self.dark, self.black())
+        colors(self.dark, self.black())
     }
     fn black(&self) -> bool {
         self.set.mode == 3

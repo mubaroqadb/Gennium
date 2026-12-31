@@ -506,9 +506,9 @@ impl App {
         let s = |v: i32| self.s(v);
         let g = self.glow(Hit::Downloads);
         if let Some((well, text)) = self.dl_news() {
-            let (a, b) = self.grad();
+            let a = op(self.ac());
             let (icon, ink) = if well { (self.on_grad(), self.on_grad()) } else { (0xe0263c, k.text) };
-            if well { c.round2(&r, s(16), a, b) } else { c.round(&r, s(16), op(lerp(k.field, 0xe0263c, 0.18))) }
+            if well { c.round(&r, s(16), a) } else { c.round(&r, s(16), op(lerp(k.field, 0xe0263c, 0.18))) }
             c.text(if well { "\u{E73E}" } else { "\u{E7BA}" }, &rect(r.left + s(9), r.top, s(16), r.bottom - r.top), &self.fonts.icon, icon, CENTER);
             c.text(&text, &RECT { left: r.left + s(32), right: r.right - s(12), ..r }, &self.fonts.small, ink, LEFT);
             return self.hits.push((r, Hit::Downloads));
@@ -531,7 +531,7 @@ impl App {
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
         let area = self.content;
-        let (ga, gb) = self.grad();
+        let ga = op(self.ac());
         c.fill(&area, k.page);
         let w = s(860).min(area.right - s(40));
         let x = (area.right - w) / 2;
@@ -620,7 +620,7 @@ impl App {
                 c.round(&bar, s(2), op(k.hover));
                 let fill = ((bar.right - bar.left) as f32 * part) as i32;
                 if fill > 0 {
-                    c.round2(&RECT { right: bar.left + fill.max(s(5)), ..bar }, s(2), ga, gb);
+                    c.round(&RECT { right: bar.left + fill.max(s(5)), ..bar }, s(2), ga);
                 }
             }
         }

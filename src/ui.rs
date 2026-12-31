@@ -21,22 +21,6 @@ const SITE_TAG: u8 = 22;
 /// Height of the sky on a page that has nothing to list.
 pub(super) const SKY_H: i32 = 320;
 
-/// Themes: name, both ends of the gradient, and the color that tints bars, cards, and background.
-pub const THEMES: [(&str, u32, u32, u32); 12] = [
-    look::THEME,
-    ("Ungu", 0x7b3cff, 0xff6ac8, 0x7b3cff),
-    ("Laut", 0x2468ff, 0x2ee6d0, 0x2468d0),
-    ("Hutan", 0x12996a, 0xb6e34a, 0x1a9a62),
-    ("Emas", 0xb4631a, 0xffdc80, 0xb88020),
-    ("Mawar", 0xff2f74, 0xffa9a0, 0xe03a78),
-    ("Es", 0x1c8fd6, 0x9be8ff, 0x4aa8d8),
-    ("Neon", 0xff2bd6, 0x22e0ff, 0x9a2be8),
-    ("Senja", 0xf0562a, 0x9a4dff, 0xc84a60),
-    ("Matcha", 0x5a8f3c, 0xd9e8a0, 0x7a9a4a),
-    ("Kopi", 0x7a4a2c, 0xe0b083, 0x9a5f38),
-    ("Grafit", 0x5a6472, 0xb9c2cf, 0x78828f),
-];
-
 /// Encrypted DNS servers (DoH): name, description, address. The first is the system default, the last a custom
 /// address.
 pub const DNS: [(&str, &str, &str); 8] = [
@@ -53,7 +37,7 @@ pub const DNS: [(&str, &str, &str); 8] = [
 /// Sections of the settings: name, description, icon, and the title of the group that starts there.
 const SECTIONS: [(&str, &str, &str, &str); 10] = [
     ("Umum", "Bahasa, pencarian, dan browser default", "\u{E713}", "Sehari-hari"),
-    ("Tampilan", "Tema, wallpaper, dan bentuk jendela", "\u{E790}", ""),
+    ("Tampilan", "Wallpaper dan bentuk jendela", "\u{E790}", ""),
     ("Tab", "Susunan tab, tab yang tidur, dan Tab Meteor", "\u{E737}", ""),
     ("Unduhan", "Tempat berkas disimpan", "\u{E896}", ""),
     ("Privasi", "Iklan, pelacak, dan jejak", "\u{EA18}", "Perlindungan"),
@@ -101,7 +85,6 @@ const PLAIN: &str = "polos";
 /// Places in the wallpaper gallery after the built-in themes.
 const OWN_TILE: usize = scene::NAMES.len();
 const PLAIN_TILE: usize = OWN_TILE + 1;
-const ACCENT: u8 = 1;
 const MODE: u8 = 2;
 const SLEEP: u8 = 3;
 const DISCARD: u8 = 4;
@@ -344,25 +327,17 @@ impl App {
         y as f64 * 96.0 / self.screen_dpi.max(1) as f64
     }
 
-    pub(super) fn grad(&self) -> (u32, u32) {
-        let a = THEMES[self.set.accent.min(THEMES.len() - 1)];
-        (op(a.1), op(a.2))
-    }
-    /// Plain accent color for text and icons.
+    /// Accent color for text, icons, and chosen things.
     pub(super) fn ac(&self) -> u32 {
-        if !self.dark && self.set.accent == 0 {
-            return look::ACCENT_LIGHT;
-        }
-        let (a, b) = self.grad();
-        lerp(a & 0xffffff, b & 0xffffff, if self.dark { 0.7 } else { 0.15 })
+        look::accent(self.dark)
     }
-    /// Text and icons on the theme's gradient.
+    /// Text and icons on the accent color.
     pub(super) fn on_grad(&self) -> u32 {
-        look::ink(self.set.accent)
+        look::ink(self.dark)
     }
-    /// The first theme color, dark enough for white on top of it.
+    /// The accent color, dark enough for white on top of it.
     pub(super) fn deep(&self) -> u32 {
-        lerp(self.grad().0 & 0xffffff, 0, 0.18)
+        look::accent(false)
     }
     pub(super) fn glow(&self, h: Hit) -> f32 {
         self.anim.get(&h).copied().unwrap_or(0.0)
@@ -571,15 +546,15 @@ impl App {
         let text = tr(text);
         let k = self.col();
         let g = self.glow(h);
-        let (a, b) = self.grad();
+        let a = op(self.ac());
         let rad = self.s(10);
         let r = if self.pressed == Some(h) { inset(&r, self.s(1)) } else { r };
         if main {
             if g > 0.0 {
                 let e = self.s(3);
-                c.round2(&inset(&r, -e), rad + e, ((g * 70.0) as u32) << 24 | a & 0xffffff, ((g * 70.0) as u32) << 24 | b & 0xffffff);
+                c.round(&inset(&r, -e), rad + e, ((g * 70.0) as u32) << 24 | a & 0xffffff);
             }
-            c.round2(&r, rad, a, b);
+            c.round(&r, rad, a);
         } else {
             c.round(&r, rad, op(lerp(k.hover, self.ac(), g * 0.35)));
             c.round(&inset(&r, 1), rad, op(lerp(lerp(k.field, k.hover, 0.5), k.hover, g)));
@@ -648,9 +623,9 @@ impl App {
 
     /// An icon in a rounded box with a translucent accent color.
     pub(super) fn chip(&self, c: &Canvas, x: i32, cy: i32, d: i32, glyph: &str) {
-        let (a, b) = self.grad();
+        let a = op(self.ac());
         let r = rect(x, cy - d / 2, d, d);
-        c.round2(&r, d / 3, 0x38 << 24 | a & 0xffffff, 0x38 << 24 | b & 0xffffff);
+        c.round(&r, d / 3, 0x38 << 24 | a & 0xffffff);
         c.text(glyph, &r, &self.fonts.icon, self.ac(), CENTER);
     }
 
@@ -714,8 +689,7 @@ impl App {
             return;
         }
         let sum: usize = host_of(url).bytes().map(usize::from).sum();
-        let (_, a, b, _) = THEMES[sum % THEMES.len()];
-        c.round2(&r, d / 3, op(a), op(lerp(a, b, 0.6)));
+        c.round(&r, d / 4, op(look::LETTERS[sum % look::LETTERS.len()]));
         let ch: String = title.chars().find(|c| c.is_alphanumeric()).unwrap_or('?').to_uppercase().collect();
         c.text(&ch, &r, if d > self.s(24) { &self.fonts.bold } else { &self.fonts.small }, 0xffffff, CENTER);
     }
@@ -739,9 +713,9 @@ impl App {
                 self.badge(c, &m.url, &m.title, x, y, d, self.logo(host_of(&m.url)).as_ref());
             }
             _ => {
-                let (ga, gb) = self.grad();
+                let ga = op(self.ac());
                 let r = rect(x, y, d, d);
-                c.round2(&r, d / 3, ga, gb);
+                c.round(&r, d / 3, ga);
                 // The symbol is drawn here so that it stays sharp at every size.
                 let u = |n: i32| (d * n + 15) / 30;
                 if e == Entry::Up {
@@ -858,10 +832,10 @@ impl App {
 
     pub(super) fn paint_seek_box(&mut self, c: &Canvas, b: RECT, hint: &str) {
         let k = self.col();
-        let (ga, gb) = self.grad();
+        let ga = op(self.ac());
         let typing = unsafe { GetFocus() } == self.seek_box;
         if typing {
-            c.round2(&inset(&b, -self.s(2)), self.s(14), ga, gb);
+            c.round(&inset(&b, -self.s(2)), self.s(14), ga);
         } else {
             c.round(&inset(&b, -1), self.s(13), op(lerp(k.hover, self.ac(), self.glow(Hit::Seek) * 0.6)));
         }
@@ -882,7 +856,7 @@ impl App {
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
         let h = self.chrome_h();
-        let (ga, gb) = self.grad();
+        let ga = op(self.ac());
         let ac = self.ac();
         let base = if self.private { lerp(k.bar, 0x4a2a86, 0.45) } else { k.bar };
         c.fill(&rect(0, 0, w, h), base);
@@ -890,7 +864,7 @@ impl App {
         // card announcing a new version
         if let Some(v) = self.news.as_ref().map(|n| n.version.clone()) {
             let r = rect(s(10), h - s(NOTICE) + s(4), w - s(20), s(NOTICE - 12));
-            c.round2(&r, s(16), ga, gb);
+            c.round(&r, s(16), ga);
             c.round(&inset(&r, s(1)), s(15), op(lerp(k.field, ga & 0xffffff, 0.10)));
             c.logo(r.left + s(16), r.top + s(11), s(32));
             let close = rect(r.right - s(42), r.top + s(11), s(32), s(32));
@@ -987,8 +961,8 @@ impl App {
         let o = self.omni_rect(full_w);
         let focused = unsafe { GetFocus() } == self.edit;
         if focused {
-            c.round2(&inset(&o, -s(5)), s(22), 0x30 << 24 | ga & 0xffffff, 0x30 << 24 | gb & 0xffffff);
-            c.round2(&inset(&o, -s(2)), s(19), ga, gb);
+            c.round(&inset(&o, -s(5)), s(22), 0x30 << 24 | ga & 0xffffff);
+            c.round(&inset(&o, -s(2)), s(19), ga);
         } else {
             let g = self.glow(Hit::Omni);
             c.round(&inset(&o, -1), s(18), op(lerp(k.hover, ac, g * 0.6)));
@@ -1038,7 +1012,7 @@ impl App {
                 let hit = Hit::Ext(0, super::ext::INSTALL);
                 let main = label != "Terpasang";
                 if main {
-                    c.round2(&inset(&r, -(s(2) as f32 * self.glow(hit)) as i32), s(14), ga, gb);
+                    c.round(&inset(&r, -(s(2) as f32 * self.glow(hit)) as i32), s(14), ga);
                 } else {
                     c.round(&r, s(13), op(k.hover));
                 }
@@ -1119,7 +1093,7 @@ impl App {
             let seg = w / 3;
             let x = ((self.spin / 360.0) * (w + seg) as f32) as i32 - seg;
             c.fill(&rect(0, h - s(2), w, s(2)), k.hover);
-            c.round2(&rect(x, h - s(2), seg, s(3)), s(1), ga, gb);
+            c.round(&rect(x, h - s(2), seg, s(3)), s(1), ga);
         } else if page != Page::Home {
             c.fill(&rect(0, h - 1, w, 1), k.field);
         }
@@ -1171,7 +1145,7 @@ impl App {
         let k = self.col();
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
-        let (ga, gb) = self.grad();
+        let ga = op(self.ac());
         let ac = self.ac();
         let down = |r: RECT| RECT { top: r.top + dy, bottom: r.bottom + dy, ..r };
         let t = &self.tabs[i];
@@ -1181,7 +1155,7 @@ impl App {
         if on {
             // Lit from the side of its planet.
             c.round(&r, rad, op(k.field));
-            c.round2(&r, rad, 0x66 << 24 | ga & 0xff_ffff, gb & 0xff_ffff);
+            c.round(&r, rad, 0x66 << 24 | ga & 0xff_ffff);
         } else if v > 0.0 {
             c.round(&r, rad, ((v * 150.0) as u32) << 24 | k.field);
         }
@@ -1229,7 +1203,7 @@ impl App {
             }
             if on && t.burn.is_none() && t.page != Page::Web {
                 // Gennium's own pages have no icon of a site; in front they are a planet of their own.
-                c.round2(&inset(&ir, s(1)), s(7), ga, gb);
+                c.round(&inset(&ir, s(1)), s(7), ga);
             } else if t.burn.is_some() && t.page != Page::Web {
                 c.text("\u{ECAD}", &ir, &self.fonts.icon, ac, CENTER);
             } else if t.page == Page::Web {
@@ -1456,7 +1430,8 @@ impl App {
         }
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
-        let (ga, gb) = self.grad();
+        // A wallpaper is dark, also by day.
+        let ga = op(if plain { self.ac() } else { look::accent(true) });
         let ink = if plain { k.text } else { 0xffffff };
         // Text with a shadow, readable on any wallpaper. A flat background needs no shadow.
         let shadow = |t: &str, r: RECT, f: &Font| {
@@ -1492,9 +1467,9 @@ impl App {
         let b = rect((w - bw) / 2, y + s(154), bw, s(52));
         let v = self.glow(Hit::Omni);
         let al = |lo: f32, hi: f32| ((lo + (hi - lo) * v) as u32) << 24;
-        c.round2(&inset(&b, -s(6)), s(32), al(0.0, 70.0) | ga & 0xffffff, al(0.0, 70.0) | gb & 0xffffff);
+        c.round(&inset(&b, -s(6)), s(32), al(0.0, 70.0) | ga & 0xffffff);
         let line = (dpi * 3 / 192).max(1);
-        c.round2(&inset(&b, -line), s(26) + line, op(ga), op(gb));
+        c.round(&inset(&b, -line), s(26) + line, op(ga));
         c.round(&b, s(26), if plain { op(k.field) } else { look::BOX });
         c.logo(b.left + s(17), b.top + s(13), s(26));
         c.text(tr("Cari di web atau ketik alamat"), &rect(b.left + s(58), b.top, bw - s(120), s(52)), &self.fonts.bold, lerp(if plain { k.dim } else { look::SOFT }, ink, v), LEFT);
@@ -1523,7 +1498,7 @@ impl App {
             let tile = rect(x + s(20), r.top + s(6) - lift, s(60), s(60));
             if v > 0.0 {
                 let a = ((v * 255.0) as u32) << 24;
-                c.round2(&inset(&tile, -s(2)), s(18), a | ga & 0xffffff, a | gb & 0xffffff);
+                c.round(&inset(&tile, -s(2)), s(18), a | ga & 0xffffff);
             }
             c.round(&tile, s(16), if plain { op(k.field) } else { look::TILE });
             self.mark_badge(&c, tiles[i], tile.left + s(15), tile.top + s(15), s(30));
@@ -1553,10 +1528,10 @@ impl App {
             let v = self.glow(hit);
             if v > 0.0 {
                 let a = ((v * 255.0) as u32) << 24;
-                c.round2(&inset(&r, -s(2)), s(14), a | ga & 0xffffff, a | gb & 0xffffff);
+                c.round(&inset(&r, -s(2)), s(14), a | ga & 0xffffff);
             }
             c.round(&r, s(12), if plain { op(k.field) } else { look::CHIP });
-            c.text(g, &rect(r.left + s(14), r.top, s(20), s(38)), &self.fonts.icon, if plain { self.ac() } else { gb & 0xffffff }, CENTER);
+            c.text(g, &rect(r.left + s(14), r.top, s(20), s(38)), &self.fonts.icon, ga & 0xffffff, CENTER);
             c.text(&text, &rect(r.left + s(40), r.top, tw + s(6), s(38)), &self.fonts.semi, ink, LEFT);
             self.hits.push((r, hit));
             x += cw + s(10);
@@ -1663,34 +1638,6 @@ impl App {
         }
     }
 
-    /// Theme choices as strips in their own gradient.
-    fn set_themes(&mut self, c: &Canvas, f: &mut Flow) {
-        if !self.want(f, &THEMES.map(|t| t.0)) {
-            return;
-        }
-        let k = self.col();
-        let dpi = self.dpi;
-        let s = move |v: i32| v * dpi / 96;
-        let n = THEMES.len() as i32;
-        let cols = if f.w >= s(560) { 6 } else if f.w >= s(380) { 4 } else { 3 };
-        let tw = (f.w - (cols - 1) * s(14)) / cols;
-        let step = s(54);
-        let top = self.next(c, f, (n + cols - 1) / cols * step).top + s(4);
-        for (i, t) in THEMES.iter().enumerate() {
-            let r = rect(f.x + i as i32 % cols * (tw + s(14)), top + i as i32 / cols * step, tw, s(28));
-            let hit = Hit::Set(ACCENT, i as u8);
-            let (on, g, a, b) = (self.set.accent == i, self.glow(hit), op(t.1), op(t.2));
-            if on {
-                c.ring(&inset(&r, -s(4)), s(12), s(2), a, b);
-            } else if g > 0.0 {
-                c.ring(&inset(&r, -s(3)), s(11), s(2), ((g * 160.0) as u32) << 24 | t.1, ((g * 160.0) as u32) << 24 | t.2);
-            }
-            c.round2(&r, s(8), a, b);
-            c.text(tr(t.0), &rect(r.left, r.bottom + s(4), tw, s(18)), &self.fonts.semi, if on { k.text } else { lerp(k.dim, k.text, g) }, CENTER);
-            self.hits.push((RECT { bottom: r.bottom + s(22), ..r }, hit));
-        }
-    }
-
     /// Wallpapers: three of them, or all when asked for. The one in use is always among them.
     fn set_walls(&mut self, c: &Canvas, buf: &Surface, f: &mut Flow) {
         let mut texts = scene::NAMES.to_vec();
@@ -1750,7 +1697,7 @@ impl App {
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
         let area = self.content;
-        let (ga, ac) = (self.grad().0, self.ac());
+        let (ga, ac) = (op(self.ac()), self.ac());
         let right = f.x + f.w;
         match sec {
             GENERAL => {
@@ -1787,8 +1734,6 @@ impl App {
                 self.set_toggle(c, f, "Lengkapi alamat saat mengetik", "Dari bookmark dan situs yang pernah kamu buka, lalu tekan Enter", 18);
             }
             LOOK => {
-                self.group(f, "Tema");
-                self.set_themes(c, f);
                 self.group(f, "Wallpaper");
                 self.set_walls(c, buf, f);
                 self.set_toggle(c, f, "Langit Hidup", "Planet di wallpaper Semesta makin bercahaya saat memori naik, langitnya ikut jam", 3);
@@ -1988,7 +1933,7 @@ impl App {
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
         let area = self.content;
-        let (ga, gb) = self.grad();
+        let ga = op(self.ac());
         let ac = self.ac();
         c.fill(&area, k.page);
 
@@ -2052,7 +1997,7 @@ impl App {
             let v = self.glow(hit);
             let on = i == sec && !finding;
             if on {
-                c.round2(&r, s(9), 0x59 << 24 | ga & 0xffffff, 0x2b << 24 | gb & 0xffffff);
+                c.round(&r, s(9), 0x59 << 24 | ga & 0xffffff);
             } else if v > 0.0 {
                 c.round(&r, s(10), ((v * 255.0) as u32) << 24 | k.field);
             }
@@ -2074,7 +2019,7 @@ impl App {
         // The body of a strip stays at its far end, so a narrow window shows less of the same picture.
         let full = if ground { w } else { w.max(self.s(860)) };
         let x = mid.0 + full - w;
-        let want = orbs::Sky { orb, w: full, h, mid: (side_x(x, 0, full), mid.1), size, scale: self.dpi as f32 / 96.0, tint: self.grad().0 & 0xffffff, ground };
+        let want = orbs::Sky { orb, w: full, h, mid: (side_x(x, 0, full), mid.1), size, scale: self.dpi as f32 / 96.0, tint: look::accent(true), ground };
         let mut kept = self.sky.borrow_mut();
         if kept.as_ref().is_none_or(|k| k.0 != want) {
             *kept = Some((want, Surface::from_pixels(buf.dc, &orbs::render(want), full, h)));
@@ -2127,7 +2072,7 @@ impl App {
         let k = self.col();
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
-        let (ga, gb) = self.grad();
+        let ga = op(self.ac());
         let ac = self.ac();
         let hit = Hit::Set(WALL, i as u8);
         let (last, plain) = (i == OWN_TILE, i == PLAIN_TILE);
@@ -2149,41 +2094,20 @@ impl App {
         c.corners(&r, s(14), op(bg));
         if plain || last && !own {
             // These two have the color of the page, so an outline shows where they are.
-            c.ring(&r, s(14), 1, op(k.hover), op(k.hover));
+            c.ring(&r, s(14), 1, op(k.hover));
         }
         if on {
-            c.ring(&inset(&r, -s(3)), s(17), s(3), ga, gb);
+            c.ring(&inset(&r, -s(3)), s(17), s(3), ga);
             let b = rect(r.right - s(32), r.top + s(8), s(24), s(24));
-            c.round2(&b, s(12), ga, gb);
+            c.round(&b, s(12), ga);
             c.text("\u{E73E}", &b, &self.fonts.tiny, self.on_grad(), CENTER);
         } else if g > 0.0 {
             let a = ((g * 255.0) as u32) << 24;
-            c.ring(&inset(&r, -s(2)), s(16), s(2), a | ga & 0xffffff, a | gb & 0xffffff);
+            c.ring(&inset(&r, -s(2)), s(16), s(2), a | ga & 0xffffff);
         }
         let name = if last { "Gambar sendiri" } else if plain { "Polos" } else { scene::NAMES[i] };
         c.text(tr(name), &rect(r.left + s(4), r.bottom + s(4), r.right - r.left - s(8), s(18)), &self.fonts.semi, if on { k.text } else { lerp(k.dim, k.text, g) }, LEFT);
         self.hits.push((RECT { bottom: r.bottom + s(22), ..r }, hit));
-    }
-
-    pub(super) fn accent_row(&mut self, c: &Canvas, r: RECT) {
-        let dpi = self.dpi;
-        let s = move |v: i32| v * dpi / 96;
-        let left = r.right - s(14) - THEMES.len() as i32 * s(37);
-        self.row_card(c, r, "Tema", THEMES[self.set.accent.min(THEMES.len() - 1)].0, left, 0.0);
-        for (i, a) in THEMES.iter().enumerate() {
-            let hit = Hit::Set(ACCENT, i as u8);
-            let d = rect(left + i as i32 * s(37) + s(6), (r.top + r.bottom) / 2 - s(13), s(26), s(26));
-            let g = self.glow(hit);
-            if self.set.accent == i {
-                c.ring(&inset(&d, -s(4)), s(18), s(2), op(a.1), op(a.2));
-            }
-            let p = inset(&d, s(2) - (g * s(2) as f32) as i32);
-            c.round2(&p, (p.right - p.left) / 2, op(a.1), op(a.2));
-            if self.set.accent == i {
-                c.text("\u{E73E}", &d, &self.fonts.icon, look::ink(i), CENTER);
-            }
-            self.hits.push((d, hit));
-        }
     }
 
     // ---- DNS ----
@@ -2235,7 +2159,7 @@ impl App {
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
         let (gap, th) = (s(8), s(50));
-        let (ga, gb) = self.grad();
+        let ga = op(self.ac());
         let cols = if w >= s(640) { 4 } else { 2 };
         let tw = (w - (cols - 1) * gap) / cols;
         for (i, d) in DNS.iter().enumerate() {
@@ -2244,7 +2168,7 @@ impl App {
             let on = self.set.dns == i;
             let g = self.glow(hit);
             if on {
-                c.round2(&inset(&r, -s(2)), s(16), ga, gb);
+                c.round(&inset(&r, -s(2)), s(16), ga);
                 c.round(&r, s(14), op(lerp(k.field, k.hover, g * 0.35)));
             } else {
                 self.card(c, &r, g);
@@ -2352,10 +2276,6 @@ impl App {
             WALL if i < scene::NAMES.len() => self.handle(Ev::Wallpaper(format!("tema:{i}"))),
             WALL if i == PLAIN_TILE => self.handle(Ev::Wallpaper(PLAIN.into())),
             WALL => self.modals.push(Modal::PickImage),
-            ACCENT => {
-                self.set.accent = i.min(THEMES.len() - 1);
-                self.apply_mode();
-            }
             UNWAKE if i < self.set.awake.len() => {
                 self.set.awake.remove(i);
             }
@@ -2611,7 +2531,7 @@ impl App {
         let k = self.col();
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
-        let (area, (ga, gb), rh) = (self.content, self.grad(), s(LINE_ROW));
+        let (area, ga, rh) = (self.content, op(self.ac()), s(LINE_ROW));
         let sites = self.mem_sites();
         let max = sites.iter().map(|m| m.bytes).max().unwrap_or(1).max(1);
         for (i, m) in sites.iter().enumerate() {
@@ -2647,7 +2567,7 @@ impl App {
             if shared || !cfg!(target_os = "linux") {
                 c.round(&bar, s(3), op(k.hover));
                 if m.bytes > 0 {
-                    c.round2(&RECT { right: bar.left + ((full as u64 * m.bytes / max) as i32).max(s(6)), ..bar }, s(3), ga, gb);
+                    c.round(&RECT { right: bar.left + ((full as u64 * m.bytes / max) as i32).max(s(6)), ..bar }, s(3), ga);
                 }
                 c.text(&format!("{:.0} MB", m.bytes as f64 / 1048576.0), &rect(end - s(78), r.top, s(78), r.bottom - r.top), &self.fonts.semi, if asleep { k.dim } else { k.text }, RIGHT);
             }
@@ -3901,7 +3821,7 @@ impl App {
         let c = Canvas::new(&buf);
         let k = self.col();
         let s = |v: i32| self.s(v);
-        let (ga, gb) = self.grad();
+        let ga = op(self.ac());
         c.fill(&rect(0, 0, p.w, p.h), lerp(k.field, k.bar, 0.35));
         match &p.kind {
             Kind::Menu(v) => {
@@ -3911,7 +3831,7 @@ impl App {
                     let on = p.sel == i as i32;
                     match it.look {
                         Look::Banner => {
-                            c.round2(&r, s(14), ga, gb);
+                            c.round(&r, s(14), ga);
                             c.round(&rect(r.right - s(64), r.top, s(66), s(66)), s(33), 0x1cffffff);
                             c.round(&rect(r.right - s(38), r.top + s(20), s(38), s(38)), s(19), 0x22ffffff);
                             c.round(&rect(r.left + s(12), r.top + s(11), s(44), s(44)), s(14), look::PLATE);
@@ -3998,7 +3918,7 @@ impl App {
                             let b = rect(r.left + s(12), r.top + s(27), r.right - r.left - s(24), s(5));
                             c.round(&b, s(2), op(k.hover));
                             let w = ((b.right - b.left) as f32 * self.heat()) as i32;
-                            c.round2(&RECT { right: b.left + w.max(s(5)), ..b }, s(2), ga, gb);
+                            c.round(&RECT { right: b.left + w.max(s(5)), ..b }, s(2), ga);
                             continue;
                         }
                         Look::Row => {}
@@ -4012,7 +3932,7 @@ impl App {
                         continue;
                     }
                     if on {
-                        c.round2(&r, s(8), 0x4c << 24 | ga & 0xffffff, 0x24 << 24 | gb & 0xffffff);
+                        c.round(&r, s(8), 0x4c << 24 | ga & 0xffffff);
                     }
                     let g = rect(r.left + s(7), r.top, s(28), s(ROW));
                     let fg = if on || it.on { self.ac() } else { k.dim };
@@ -4040,7 +3960,7 @@ impl App {
                     FOLDER_NAME => (tr("Ganti nama folder"), tr("Nama folder"), tr("Simpan")),
                     _ => (tr("Ganti nama grup"), tr("Nama grup"), tr("Simpan")),
                 };
-                c.round2(&rect(-s(4), -s(6), p.w + s(8), s(10)), s(2), ga, gb);
+                c.round(&rect(-s(4), -s(6), p.w + s(8), s(10)), s(2), ga);
                 c.text(head, &rect(s(20), s(9), p.w - s(40), s(24)), &self.fonts.title, k.text, LEFT);
                 c.text(label, &rect(s(22), s(33), p.w - s(40), s(16)), &self.fonts.small, k.dim, LEFT);
                 self.paint_box(&c, p.w, s(50));
@@ -4048,10 +3968,10 @@ impl App {
                 for i in 0..2 {
                     let on = p.sel == i as i32;
                     if on {
-                        c.round2(&inset(&b[i], -s(3)), s(22), 0x60 << 24 | ga & 0xffffff, 0x60 << 24 | gb & 0xffffff);
+                        c.round(&inset(&b[i], -s(3)), s(22), 0x60 << 24 | ga & 0xffffff);
                     }
                     if i == 1 {
-                        c.round2(&b[i], s(19), ga, gb);
+                        c.round(&b[i], s(19), ga);
                     } else {
                         c.round(&b[i], s(19), op(k.hover));
                     }
@@ -4059,7 +3979,7 @@ impl App {
                 }
             }
             Kind::AddMark { .. } => {
-                c.round2(&rect(-s(4), -s(6), p.w + s(8), s(10)), s(2), ga, gb);
+                c.round(&rect(-s(4), -s(6), p.w + s(8), s(10)), s(2), ga);
                 c.text(tr("Tambah bookmark"), &rect(s(20), s(9), p.w - s(40), s(24)), &self.fonts.title, k.text, LEFT);
                 c.text(tr("Nama"), &rect(s(22), s(33), p.w - s(40), s(16)), &self.fonts.small, k.dim, LEFT);
                 c.text(tr("Alamat"), &rect(s(22), s(103), p.w - s(40), s(16)), &self.fonts.small, k.dim, LEFT);
@@ -4069,10 +3989,10 @@ impl App {
                 for i in 0..2 {
                     let on = p.sel == i as i32;
                     if on {
-                        c.round2(&inset(&b[i], -s(3)), s(22), 0x60 << 24 | ga & 0xffffff, 0x60 << 24 | gb & 0xffffff);
+                        c.round(&inset(&b[i], -s(3)), s(22), 0x60 << 24 | ga & 0xffffff);
                     }
                     if i == 1 {
-                        c.round2(&b[i], s(19), ga, gb);
+                        c.round(&b[i], s(19), ga);
                     } else {
                         c.round(&b[i], s(19), op(k.hover));
                     }
@@ -4080,7 +4000,7 @@ impl App {
                 }
             }
             Kind::Keys { act, chord, note } => {
-                c.round2(&rect(-s(4), -s(6), p.w + s(8), s(10)), s(2), ga, gb);
+                c.round(&rect(-s(4), -s(6), p.w + s(8), s(10)), s(2), ga);
                 c.text(tr(keys::ACTS[*act].label), &rect(s(20), s(14), p.w - s(40), s(26)), &self.fonts.title, k.text, LEFT);
                 let line = rect(s(22), s(42), p.w - s(44), s(20));
                 if note.is_empty() {
@@ -4100,10 +4020,10 @@ impl App {
                 let n = if *chord == keys::ACTS[*act].main { 2 } else { 3 };
                 for (i, r) in b.iter().enumerate().take(n) {
                     if p.sel == i as i32 {
-                        c.round2(&inset(r, -s(3)), s(22), 0x60 << 24 | ga & 0xffffff, 0x60 << 24 | gb & 0xffffff);
+                        c.round(&inset(r, -s(3)), s(22), 0x60 << 24 | ga & 0xffffff);
                     }
                     if i == 1 {
-                        c.round2(r, s(19), ga, gb);
+                        c.round(r, s(19), ga);
                     } else {
                         c.round(r, s(19), op(k.hover));
                     }
@@ -4111,7 +4031,7 @@ impl App {
                 }
             }
             Kind::Card(card) => {
-                c.round2(&rect(-s(4), -s(6), p.w + s(8), s(10)), s(2), ga, gb);
+                c.round(&rect(-s(4), -s(6), p.w + s(8), s(10)), s(2), ga);
                 self.badge(&c, &card.source, &card.name, s(22), s(20), s(42), None);
                 c.text(&card.name, &rect(s(78), s(16), p.w - s(100), s(28)), &self.fonts.title, k.text, LEFT);
                 c.text(&card.by, &rect(s(78), s(42), p.w - s(100), s(20)), &self.fonts.small, k.dim, LEFT);
@@ -4127,10 +4047,10 @@ impl App {
                 }
                 for i in 0..2 {
                     if p.sel == i as i32 {
-                        c.round2(&inset(&b[i], -s(3)), s(22), 0x60 << 24 | ga & 0xffffff, 0x60 << 24 | gb & 0xffffff);
+                        c.round(&inset(&b[i], -s(3)), s(22), 0x60 << 24 | ga & 0xffffff);
                     }
                     if i == 1 && !card.done {
-                        c.round2(&b[i], s(19), ga, gb);
+                        c.round(&b[i], s(19), ga);
                     } else {
                         c.round(&b[i], s(19), op(k.hover));
                     }
@@ -4143,7 +4063,7 @@ impl App {
                 }
             }
             Kind::Ask(text, ok, ev, cancel) => {
-                c.round2(&rect(-s(4), -s(6), p.w + s(8), s(10)), s(2), ga, gb);
+                c.round(&rect(-s(4), -s(6), p.w + s(8), s(10)), s(2), ga);
                 self.chip(&c, s(22), s(24) + s(22), s(44), if ev.is_some() { "\u{E7BA}" } else { "\u{E946}" });
                 c.para(text, &RECT { left: s(84), top: s(30), right: p.w - s(24), bottom: p.h - s(66) }, &self.fonts.bold, k.text);
                 let b = self.ask_buttons(p);
@@ -4153,10 +4073,10 @@ impl App {
                     }
                     let on = p.sel == i as i32;
                     if on {
-                        c.round2(&inset(&b[i], -s(3)), s(22), 0x60 << 24 | ga & 0xffffff, 0x60 << 24 | gb & 0xffffff);
+                        c.round(&inset(&b[i], -s(3)), s(22), 0x60 << 24 | ga & 0xffffff);
                     }
                     if i == 1 {
-                        c.round2(&b[i], s(19), ga, gb);
+                        c.round(&b[i], s(19), ga);
                     } else {
                         c.round(&b[i], s(19), op(k.hover));
                     }
