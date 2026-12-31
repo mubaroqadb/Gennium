@@ -2986,8 +2986,11 @@ impl App {
             match a {
                 Some(r) => {
                     // Below the end of its button, except for the panel about a site, which starts where the address does.
-                    let x = if tag == SITE_TAG { r.left - self.s(5) } else { r.right - w };
-                    p = POINT { x: side_x(x, w, self.client_w()), y: r.bottom + self.s(6) };
+                    // What the rail shows opens from its own edge, and upward at the bottom of the window.
+                    let rail = self.set.side_tabs && r.right <= self.content.left;
+                    let x = if tag == SITE_TAG { r.left - self.s(5) } else if rail { r.left } else { r.right - w };
+                    let y = if rail && r.top - h > self.s(6) { r.top - h - self.s(6) } else { r.bottom + self.s(6) };
+                    p = POINT { x: side_x(x, w, self.client_w()), y };
                     let _ = ClientToScreen(self.hwnd, &mut p);
                 }
                 None => {
