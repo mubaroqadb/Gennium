@@ -62,7 +62,7 @@ const link=e=>{for(const n of e.composedPath())if(n.tagName==='A'&&n.href)return
 addEventListener('contextmenu',e=>send({__gennium_under:1,link:link(e),text:String(getSelection()).trim().slice(0,2000),x:e.clientX,y:e.clientY}),true);
 let felt=0;if(top===self)for(const t of ['pointerdown','keydown'])addEventListener(t,e=>{if(e.isTrusted&&e.key!=='Escape'&&Date.now()-felt>400){felt=Date.now();send({__gennium_touch:1})}},true);
 addEventListener('auxclick',e=>{const l=e.isTrusted&&e.button===1?link(e):'';if(/^https?:/.test(l)){e.preventDefault();send({__gennium_open:l,front:e.shiftKey})}},true);
-addEventListener('input',e=>{if(e.isTrusted&&!window.__genniumTyped){window.__genniumTyped=1;if(top!==self)send({__gennium_typed:1})}},true);
+window.__genniumHears=1;addEventListener('input',e=>{if(e.isTrusted&&!window.__genniumTyped){window.__genniumTyped=1;if(top!==self)send({__gennium_typed:1})}},true);
 const seen=new Set,media=u=>{if(/^https?:/.test(u)&&!seen.has(u)&&seen.size<200){seen.add(u);send({__gennium_media:u,ua:navigator.userAgent})}};
 for(const t of ['loadedmetadata','playing'])document.addEventListener(t,e=>{if(e.target instanceof HTMLMediaElement)media(e.target.currentSrc)},true);
 try{new PerformanceObserver(l=>{for(const e of l.getEntries())if(/\.m3u8([?#]|$)/i.test(e.name))media(e.name)}).observe({type:'resource',buffered:true})}catch{}

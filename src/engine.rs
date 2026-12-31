@@ -565,6 +565,8 @@ pub struct View {
     /// The attempt to open a site with encryption.
     climb: std::rc::Rc<crate::climb::Climb>,
     rest: std::rc::Rc<Rest>,
+    /// How many scripts for the start of every page are still on their way to the engine, and the tab that waits for them.
+    dress: std::rc::Rc<(Cell<u32>, Cell<Option<u64>>)>,
 }
 
 /// What a tab that sleeps would lose with its page, and what a tab that came back has kept of the time before.
@@ -700,7 +702,7 @@ impl Drop for View {
 impl View {
     pub fn new(ctl: ICoreWebView2Controller, env: &Env, id: u64) -> Res<Self> {
         let web = unsafe { ctl.CoreWebView2()? };
-        let v = Self { ctl, web, suspended: false, armed: Default::default(), workers: Default::default(), frames: Default::default(), follows: Default::default(), counts: Default::default(), quick: Default::default(), still: Default::default(), unlit: Default::default(), ours: Default::default(), form: Default::default(), stopped: Default::default(), climb: Default::default(), rest: Default::default() };
+        let v = Self { ctl, web, suspended: false, armed: Default::default(), workers: Default::default(), frames: Default::default(), follows: Default::default(), counts: Default::default(), quick: Default::default(), still: Default::default(), unlit: Default::default(), ours: Default::default(), form: Default::default(), stopped: Default::default(), climb: Default::default(), rest: Default::default(), dress: Default::default() };
         v.hook(env, id)?;
         let _ = v.identity();
         if id != POP_ID && TR_CFG.with(|c| c.borrow().1) {
@@ -1273,6 +1275,22 @@ impl View {
         Ok(())
     }
 
+    /// Run `js` at the start of every page, before the page's own scripts; see `first`.
+    fn at_start(&self, js: &str) -> Res<()> {
+        let d = self.dress.clone();
+        let done = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |_, _| {
+            d.0.set(d.0.get().saturating_sub(1));
+            if d.0.get() == 0 {
+                if let Some(id) = d.1.take().filter(|id| !waits(*id)) {
+                    post(Ev::First(id));
+                }
+            }
+            Ok(())
+        }));
+        unsafe { self.web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(js), &done)? };
+        self.dress.0.set(self.dress.0.get() + 1);
+        Ok(())
+    }
     /// Gennium introduces itself as Gennium, not Edge: the Edg/ token is removed from the user agent and the brand
     /// list (Sec-CH-UA, navigator.userAgentData) is replaced.
     fn identity(&self) -> Res<()> {
@@ -1308,23 +1326,17 @@ impl View {
             let me = env!("CARGO_PKG_VERSION");
             // Cross-site frames run in another process, out of reach of the replacement below.
             let fix = BRANDS_JS.replace("$FULL", me).replace("$MAJOR", me.split('.').next().unwrap_or("1"));
-            let done = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(())));
-            self.web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(fix), &done)?;
+            self.at_start(&fix)?;
             // Chrome Web Store: remove the "switch to Chrome" pitches so that Gennium's own flow is what shows.
-            let d3 = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(())));
-            self.web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(STOREFIX), &d3)?;
-            let d5 = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(())));
-            self.web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(format!("{BEHIND_JS};{KEYS_JS}")), &d5)?;
+            self.at_start(STOREFIX)?;
+            self.at_start(&format!("{BEHIND_JS};{KEYS_JS}"))?;
             if self.web.cast::<ICoreWebView2_24>().is_ok() {
-                let d6 = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(())));
-                self.web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(NOTE_JS), &d6)?;
+                self.at_start(NOTE_JS)?;
             }
             // Ad cleanup for YouTube and Spotify, part of the ad blocker.
             if ADBLOCK.get() {
-                let d2 = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(())));
-                self.web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(ADCLEAN), &d2)?;
-                let d4 = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(())));
-                self.web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(WALL_JS), &d4)?;
+                self.at_start(ADCLEAN)?;
+                self.at_start(WALL_JS)?;
             }
             let meta = serde_json::json!({
                 "userAgent": ua,
@@ -1389,7 +1401,14 @@ impl View {
                 post(Ev::First(id));
             }
         };
-        if (!STILL.get() || !self.swap_script(&self.still, Some(STILL_JS.to_string()), open)) && !waits(id) {
+        if STILL.get() && self.swap_script(&self.still, Some(STILL_JS.to_string()), open) {
+            return; // it is the last one, so the others are there by then
+        }
+        // The engine takes a moment for the scripts that every page gets. Opened before, the first page of a tab went
+        // without them.
+        if self.dress.0.get() > 0 {
+            self.dress.1.set(Some(id));
+        } else if !waits(id) {
             self.go(url);
         }
     }
@@ -2230,7 +2249,7 @@ P.getNotifications=async function getNotifications(f){const all=await list.apply
 const BEHIND_JS: &str = r#"(()=>{const w=window.chrome&&chrome.webview;if(!w)return;const send=w.postMessage.bind(w);let was=0;
 addEventListener('mousedown',e=>{if(!e.isTrusted)return;
 const b=+(!e.shiftKey&&(e.button===1||e.button===0&&e.ctrlKey));if(b||was)send({__gennium_back:b});was=b},true);
-addEventListener('input',e=>{if(e.isTrusted&&!window.__genniumTyped){window.__genniumTyped=1;if(top!==self)send({__gennium_typed:1})}},true)})()"#;
+window.__genniumHears=1;addEventListener('input',e=>{if(e.isTrusted&&!window.__genniumTyped){window.__genniumTyped=1;if(top!==self)send({__gennium_typed:1})}},true)})()"#;
 
 /// Ctrl+S that the page has no use for. The last word is only known at the very end of the event, so the listener that
 /// decides is added while the event is under way.

@@ -3328,7 +3328,7 @@ impl App {
         #[cfg(windows)]
         {
             let idle = Duration::from_millis(crate::shell::idle_ms() as u64);
-            if self.dl_running() || self.tabs.iter().any(|t| t.loading || t.creating || t.audio || t.pip) {
+            if self.page_full || self.dl_running() || self.tabs.iter().any(|t| t.loading || t.creating || t.audio || t.pip) {
                 self.used = Some(Instant::now());
             } else if idle < REST && unsafe { GetForegroundWindow() } == self.hwnd {
                 self.used = Instant::now().checked_sub(idle);
