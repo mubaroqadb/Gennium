@@ -109,9 +109,7 @@ addEventListener('load',()=>{if(document.documentElement){fresh.push(document.do
 
 /// Whether the user would lose something with this page: a form they changed, or a text they are writing. Sites change
 /// their own forms too, so without a key or click from the user the answer is no.
-pub const TYPED_JS: &str = r#"(()=>{if(!window.__genniumTyped)return false;for(const e of document.querySelectorAll('input,textarea,select')){const t=e.type;if(/^(hidden|button|submit|reset|image)$/.test(t))continue;
-if(e.options?[...e.options].some(o=>o.selected!==o.defaultSelected):t==='checkbox'||t==='radio'?e.checked!==e.defaultChecked:e.value&&e.value!==e.defaultValue)return true}
-for(const e of document.querySelectorAll('[contenteditable]:not([contenteditable="false"])'))if(e.textContent.trim())return true;return document.designMode==='on'})()"#;
+pub const TYPED_JS: &str = include_str!("../assets/typed.js");
 
 /// Moves the largest playing video to a small window, or brings it back.
 pub const PIP_JS: &str = r#"const all=[];const walk=d=>{all.push(...d.querySelectorAll('video'));for(const f of d.querySelectorAll('iframe'))try{if(f.contentDocument)walk(f.contentDocument)}catch{}};walk(document);

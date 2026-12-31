@@ -564,7 +564,73 @@ pub struct View {
     stopped: Count,
     /// The attempt to open a site with encryption.
     climb: std::rc::Rc<crate::climb::Climb>,
+    rest: std::rc::Rc<Rest>,
 }
+
+/// What a tab that sleeps would lose with its page, and what a tab that came back has kept of the time before.
+#[derive(Default)]
+struct Rest {
+    /// The engine has really put it to sleep. It does not while the page is in a call, for example.
+    asleep: Cell<bool>,
+    /// Something was typed into the page, or nobody knows yet. Asked when it falls asleep.
+    typed: Cell<bool>,
+    /// The user typed in a frame of the page, where nobody looks afterwards.
+    typed_below: Cell<bool>,
+    /// Its pages, which of them is shown, and how far it was scrolled.
+    pages: std::cell::RefCell<Option<(Vec<String>, usize)>>,
+    place: Cell<(f64, f64)>,
+    /// Pages before and after those that the engine knows of, whose list began anew when the tab came back. The nearest
+    /// one is the last.
+    past: std::cell::RefCell<Vec<String>>,
+    next: std::cell::RefCell<Vec<String>>,
+    /// One of those is on its way.
+    jump: std::cell::RefCell<Option<String>>,
+    /// Where to scroll to once the page is there.
+    back_to: Cell<Option<(f64, f64)>>,
+}
+
+impl Rest {
+    /// Whether there is a way back and forward, after what the engine says about its own list.
+    fn ways(&self, back: bool, forward: bool) -> (bool, bool) {
+        let own = self.jump.borrow().is_none();
+        if own && back {
+            self.next.borrow_mut().clear(); // the user has gone on from here
+        }
+        (own && back || !self.past.borrow().is_empty(), own && forward || !self.next.borrow().is_empty())
+    }
+}
+
+/// Hear of typing in the frames of a frame as well.
+fn hear_below(f: &ICoreWebView2Frame2, rest: &std::rc::Rc<Rest>) {
+    let (Ok(f), rest) = (f.cast::<ICoreWebView2Frame7>(), rest.clone()) else { return };
+    let made = FrameChildFrameCreatedEventHandler::create(Box::new(move |_, a| {
+        let Some(a) = a else { return Ok(()) };
+        let (f, to) = (unsafe { a.Frame()? }.cast::<ICoreWebView2Frame2>()?, rest.clone());
+        hear_below(&f, &rest);
+        let heard = FrameWebMessageReceivedEventHandler::create(Box::new(move |_, a| {
+            let msg = a.map(|a| read(|p| unsafe { a.WebMessageAsJson(p) })).unwrap_or_default();
+            if msg.len() < 40 && msg.contains("\"__gennium_typed\"") {
+                to.typed_below.set(true);
+            }
+            Ok(())
+        }));
+        unsafe { f.add_WebMessageReceived(&heard, &mut 0) }
+    }));
+    let _ = unsafe { f.add_FrameCreated(&made, &mut 0) };
+}
+
+/// What brings a page back after its view is gone.
+pub struct Kept {
+    past: Vec<String>,
+    next: Vec<String>,
+    place: (f64, f64),
+}
+
+const TYPED_JS: &str = include_str!("../assets/typed.js");
+
+/// Scroll to where the page was, as soon as it is long enough. Not against the user.
+const PLACE_JS: &str = "((x,y)=>{let n=0;for(const t of ['wheel','pointerdown','keydown'])addEventListener(t,()=>n=99,{once:true,passive:true,capture:true});\
+const go=()=>{if(n++>25)return;scrollTo({left:x,top:y,behavior:'instant'});if(Math.abs(scrollY-y)>2)setTimeout(go,200)};go()})";
 
 type Count = std::rc::Rc<Cell<u64>>;
 
@@ -634,7 +700,7 @@ impl Drop for View {
 impl View {
     pub fn new(ctl: ICoreWebView2Controller, env: &Env, id: u64) -> Res<Self> {
         let web = unsafe { ctl.CoreWebView2()? };
-        let v = Self { ctl, web, suspended: false, armed: Default::default(), workers: Default::default(), frames: Default::default(), follows: Default::default(), counts: Default::default(), quick: Default::default(), still: Default::default(), unlit: Default::default(), ours: Default::default(), form: Default::default(), stopped: Default::default(), climb: Default::default() };
+        let v = Self { ctl, web, suspended: false, armed: Default::default(), workers: Default::default(), frames: Default::default(), follows: Default::default(), counts: Default::default(), quick: Default::default(), still: Default::default(), unlit: Default::default(), ours: Default::default(), form: Default::default(), stopped: Default::default(), climb: Default::default(), rest: Default::default() };
         v.hook(env, id)?;
         let _ = v.identity();
         if id != POP_ID && TR_CFG.with(|c| c.borrow().1) {
@@ -719,6 +785,7 @@ impl View {
                 t,
             )?;
             let unlit = self.unlit.clone();
+            let rest = self.rest.clone();
             web.add_NavigationCompleted(
                 &NavigationCompletedEventHandler::create(Box::new(move |w, a| {
                     let mut code = COREWEBVIEW2_WEB_ERROR_STATUS::default();
@@ -741,6 +808,17 @@ impl View {
                         post(Ev::Plain(id, u));
                     }
                     post(Ev::Loaded(id, ok, code.0));
+                    if let (Some(w), true) = (&w, rest.jump.take().is_some()) {
+                        // The list of the engine starts here again: what came before and after is in ours.
+                        let (rest, w2) = (rest.clone(), w.clone());
+                        devtools(w, "", "Page.resetNavigationHistory", serde_json::json!({}), move |_| {
+                            let (back, forward) = rest.ways(flag(|p| w2.CanGoBack(p)), flag(|p| w2.CanGoForward(p)));
+                            post(Ev::Nav(id, back, forward));
+                        });
+                    }
+                    if let (Some(w), true, Some((x, y))) = (&w, ok, rest.back_to.take().filter(|p| *p != (0.0, 0.0))) {
+                        devtools(w, "", "Runtime.evaluate", serde_json::json!({ "expression": format!("{PLACE_JS}({x},{y})") }), |_| ());
+                    }
                     if let (Some(w), true) = (w, ok && id != POP_ID) {
                         tally(&w, &tallied);
                         judge(&w, &unlit);
@@ -801,9 +879,11 @@ impl View {
                 )?;
             }
             let unlit = self.unlit.clone();
+            let rest = self.rest.clone();
             web.add_ContentLoading(
                 &ContentLoadingEventHandler::create(Box::new(move |w, a| {
                     clean.set(false);
+                    rest.typed_below.set(false);
                     if a.is_some_and(|a| !flag(|p| a.IsErrorPage(p))) {
                         there.arrived();
                     }
@@ -823,10 +903,12 @@ impl View {
                 })),
                 t,
             )?;
+            let rest = self.rest.clone();
             web.add_HistoryChanged(
                 &HistoryChangedEventHandler::create(Box::new(move |w, _| {
                     if let Some(w) = w {
-                        post(Ev::Nav(id, flag(|p| w.CanGoBack(p)), flag(|p| w.CanGoForward(p))));
+                        let (back, forward) = rest.ways(flag(|p| w.CanGoBack(p)), flag(|p| w.CanGoForward(p)));
+                        post(Ev::Nav(id, back, forward));
                     }
                     Ok(())
                 })),
@@ -1097,17 +1179,21 @@ impl View {
             if id != POP_ID {
                 // Links inside a frame: its messages do not reach the page's own handler.
                 if let Ok(w4) = web.cast::<ICoreWebView2_4>() {
-                    let (pressed, saving) = (pressed.clone(), saving.clone());
+                    let (pressed, saving, rest) = (pressed.clone(), saving.clone(), self.rest.clone());
                     w4.add_FrameCreated(
                         &FrameCreatedEventHandler::create(Box::new(move |_, a| {
                             let Some(a) = a else { return Ok(()) };
                             let (f, pressed) = (a.Frame()?.cast::<ICoreWebView2Frame2>()?, pressed.clone());
-                            let saving = saving.clone();
+                            let (saving, rest) = (saving.clone(), rest.clone());
+                            hear_below(&f, &rest);
                             f.add_WebMessageReceived(
                                 &FrameWebMessageReceivedEventHandler::create(Box::new(move |_, a| {
                                     let msg = a.map(|a| read(|p| a.WebMessageAsJson(p))).unwrap_or_default();
                                     if msg.len() < 40 && msg.contains("\"__gennium_back\"") {
                                         pressed.set(msg.contains('1').then(std::time::Instant::now));
+                                    }
+                                    if msg.len() < 40 && msg.contains("\"__gennium_typed\"") {
+                                        rest.typed_below.set(true);
                                     }
                                     save_asked(&msg, &saving);
                                     Ok(())
@@ -1399,10 +1485,23 @@ impl View {
         });
     }
     pub fn back(&self) {
+        if self.rest.jump.borrow().is_some() || !flag(|p| unsafe { self.web.CanGoBack(p) }) {
+            return self.jump(&self.rest.past, &self.rest.next);
+        }
         let _ = unsafe { self.web.GoBack() };
     }
     pub fn forward(&self) {
+        if self.rest.jump.borrow().is_some() || !flag(|p| unsafe { self.web.CanGoForward(p) }) {
+            return self.jump(&self.rest.next, &self.rest.past);
+        }
         let _ = unsafe { self.web.GoForward() };
+    }
+    /// Go to a page that the engine does not know of any more; see `Rest`.
+    fn jump(&self, from: &std::cell::RefCell<Vec<String>>, to: &std::cell::RefCell<Vec<String>>) {
+        let Some(u) = from.borrow_mut().pop() else { return };
+        let here = self.rest.jump.replace(Some(u.clone())).unwrap_or_else(|| self.source());
+        to.borrow_mut().push(here);
+        self.go(&u);
     }
     pub fn reload(&self) {
         let _ = unsafe { self.web.Reload() };
@@ -1440,6 +1539,7 @@ impl View {
                 }
                 self.memory(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL);
                 self.suspended = false;
+                self.rest.asleep.set(false);
             }
             let _ = self.ctl.SetIsVisible(on);
         }
@@ -1451,13 +1551,59 @@ impl View {
     }
     /// Freeze the page's scripts and timers, then ask the engine to release memory.
     pub fn suspend(&mut self) {
+        // Asked before the page is frozen, so it still answers.
+        let r = &self.rest;
+        r.typed.set(true);
+        r.pages.take();
+        let to = r.clone();
+        devtools(&self.web, "", "Page.getNavigationHistory", serde_json::json!({}), move |v| {
+            let Some(v) = v else { return };
+            let all = v["entries"].as_array().map(|l| l.iter().filter_map(|e| Some(e["url"].as_str()?.to_string())).collect::<Vec<_>>()).unwrap_or_default();
+            to.pages.replace(v["currentIndex"].as_u64().map(|i| (all, i as usize)).filter(|(l, i)| i < &l.len()));
+        });
+        let to = r.clone();
+        let ask = serde_json::json!({ "expression": format!("[{},scrollX,scrollY]", TYPED_JS.trim()), "returnByValue": true });
+        devtools(&self.web, "", "Runtime.evaluate", ask, move |v| {
+            let v = v.map(|mut v| v["result"]["value"].take()).unwrap_or_default();
+            if let (Some(typed), Some(x), Some(y)) = (v[0].as_bool(), v[1].as_f64(), v[2].as_f64()) {
+                to.typed.set(typed);
+                to.place.set((x, y));
+            }
+        });
         unsafe {
             if let Ok(w) = self.web.cast::<ICoreWebView2_3>() {
-                let h = TrySuspendCompletedHandler::create(Box::new(|_, _| Ok(())));
+                let to = r.clone();
+                let h = TrySuspendCompletedHandler::create(Box::new(move |hr, ok| {
+                    to.asleep.set(hr.is_ok() && ok);
+                    Ok(())
+                }));
                 self.suspended = w.TrySuspend(&h).is_ok();
             }
             self.memory(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW);
         }
+    }
+    /// Something would be lost with this page: what was typed here, what a form was answered with, or a call. Also as long
+    /// as nobody knows.
+    pub fn typed(&self) -> bool {
+        let r = &self.rest;
+        !r.asleep.get() || r.typed.get() || r.typed_below.get() || r.pages.borrow().is_none() || self.form.get()
+    }
+    /// What brings this page back after its view is gone.
+    pub fn keep(&self) -> Option<Kept> {
+        let r = &self.rest;
+        let (all, at) = r.pages.take()?;
+        let (mut past, mut next) = (r.past.take(), r.next.take());
+        past.extend_from_slice(&all[..at]);
+        next.extend(all[at + 1..].iter().rev().cloned());
+        Some(Kept { past, next, place: r.place.get() })
+    }
+    /// Open the page that was kept, where the user left it.
+    pub fn revive(&self, id: u64, url: &str, k: Kept) {
+        post(Ev::Nav(id, !k.past.is_empty(), !k.next.is_empty()));
+        self.rest.past.replace(k.past);
+        self.rest.next.replace(k.next);
+        self.rest.back_to.set(Some(k.place));
+        self.first(id, url);
     }
     /// Discard script memory left over from loading the page. The web engine puts this off for quite a while; on
     /// YouTube the leftovers are about 60 MB.
@@ -2079,10 +2225,12 @@ n.addEventListener('close',()=>mine.delete(n))})};
 P.getNotifications=async function getNotifications(f){const all=await list.apply(this,arguments);return all.concat([...mine].filter(n=>!f||!f.tag||n.tag===f.tag))}})()"#;
 
 /// The engine does not say how a new tab was asked for. This tells it before the click ends: the middle button, or Ctrl
-/// with the left one, opens a link in the background; with Shift the new tab comes to the front, as in Chrome.
+/// with the left one, opens a link in the background; with Shift the new tab comes to the front, as in Chrome. It also
+/// notes that the user has typed here; see `assets/typed.js`.
 const BEHIND_JS: &str = r#"(()=>{const w=window.chrome&&chrome.webview;if(!w)return;const send=w.postMessage.bind(w);let was=0;
 addEventListener('mousedown',e=>{if(!e.isTrusted)return;
-const b=+(!e.shiftKey&&(e.button===1||e.button===0&&e.ctrlKey));if(b||was)send({__gennium_back:b});was=b},true)})()"#;
+const b=+(!e.shiftKey&&(e.button===1||e.button===0&&e.ctrlKey));if(b||was)send({__gennium_back:b});was=b},true);
+addEventListener('input',e=>{if(e.isTrusted&&!window.__genniumTyped){window.__genniumTyped=1;if(top!==self)send({__gennium_typed:1})}},true)})()"#;
 
 /// Ctrl+S that the page has no use for. The last word is only known at the very end of the event, so the listener that
 /// decides is added while the event is under way.
@@ -2250,7 +2398,9 @@ pub fn wait_exit(pid: u32, ms: u32) {
     }
 }
 
-fn private_bytes(pid: u32) -> Option<u64> {
+/// What a process takes in memory without what it shares, and what it has reserved. A page that sleeps gives up most of
+/// the first; the second stays as long as the page.
+fn private_bytes(pid: u32) -> Option<(u64, u64)> {
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let mut m = PROCESS_MEMORY_COUNTERS_EX2::default();
@@ -2259,7 +2409,7 @@ fn private_bytes(pid: u32) -> Option<u64> {
         let ok = GetProcessMemoryInfo(h, &mut m as *mut _ as *mut _, n);
         let _ = CloseHandle(h);
         ok.ok()?;
-        Some(m.PrivateWorkingSetSize as u64)
+        Some((m.PrivateWorkingSetSize as u64, m.PrivateUsage as u64))
     }
 }
 
@@ -2319,7 +2469,8 @@ fn page_of(f: ICoreWebView2FrameInfo) -> Option<u64> {
 /// Private memory of Gennium itself, and then of each process of the engine (the same number as the Memory column in
 /// Task Manager).
 pub fn memory_report(env: Option<&Env>) -> Vec<Share> {
-    let mut out = vec![Share { bytes: private_bytes(std::process::id()).unwrap_or(0), pages: vec![] }];
+    let (bytes, reserved) = private_bytes(std::process::id()).unwrap_or((0, 0));
+    let mut out = vec![Share { bytes, reserved, pages: vec![] }];
     let Some(list) = env.and_then(|e| e.cast::<ICoreWebView2Environment8>().ok()).and_then(|e| unsafe { e.GetProcessInfos().ok() }) else { return out };
     let mut n = 0;
     let _ = unsafe { list.Count(&mut n) };
@@ -2327,8 +2478,8 @@ pub fn memory_report(env: Option<&Env>) -> Vec<Share> {
         let Ok(p) = (unsafe { list.GetValueAtIndex(i) }) else { continue };
         let mut pid = 0;
         let _ = unsafe { p.ProcessId(&mut pid) };
-        if let Some(bytes) = private_bytes(pid as u32) {
-            out.push(Share { bytes, pages: WORKS.with_borrow(|w| w.get(&pid).cloned().unwrap_or_default()) });
+        if let Some((bytes, reserved)) = private_bytes(pid as u32) {
+            out.push(Share { bytes, reserved, pages: WORKS.with_borrow(|w| w.get(&pid).cloned().unwrap_or_default()) });
         }
     }
     out

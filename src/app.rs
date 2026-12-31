@@ -349,6 +349,9 @@ pub enum Ev {
 /// Memory of one process: Gennium itself, or one of the web engine. `pages`: what it shows, as `View::place` numbers it.
 pub struct Share {
     pub bytes: u64,
+    /// What it has reserved. A page that sleeps gives up most of `bytes`, but nothing of this.
+    #[cfg(windows)]
+    pub reserved: u64,
     pub pages: Vec<u64>,
 }
 
@@ -548,10 +551,8 @@ struct Tab {
     zoom_due: bool,
     tidied: Option<Instant>,
     /// The page was dropped from memory: its address, and what brings it back as it was.
-    #[cfg(not(windows))]
     kept: Option<(String, engine::Kept)>,
     /// Drop it as soon as it sleeps, because the user asked for memory.
-    #[cfg(not(windows))]
     going: bool,
 }
 
@@ -561,14 +562,6 @@ impl Tab {
         self.media_wait = 0;
     }
     /// Drop the page from memory; it is loaded again when the tab is opened. False: it stays.
-    #[cfg(windows)]
-    fn let_go(&mut self) -> bool {
-        self.view = None;
-        self.back = false;
-        self.fwd = false;
-        true
-    }
-    #[cfg(not(windows))]
     fn let_go(&mut self) -> bool {
         let Some(v) = self.view.take_if(|v| v.suspended && !v.typed()) else { return false };
         self.kept = v.keep().map(|k| (self.url.clone(), k));
@@ -1311,9 +1304,7 @@ impl App {
             view: None, creating: false, shown: false, err: None, loading: false, back: false, fwd: false,
             audio: false, muted: false, downloads: 0, seen: Instant::now(), pip: false, burn: None, pinned: false, group: 0,
             translated: false, translating: false, tr_asked: false, climbing: None, plain: false, tidy: 0, zoom_due: false, tidied: None,
-            #[cfg(not(windows))]
             kept: None,
-            #[cfg(not(windows))]
             going: false,
         });
         self.tabs.len() - 1
@@ -2940,8 +2931,7 @@ impl App {
                         n += 1;
                     }
                 }
-                // Those that slept already still take memory here.
-                #[cfg(not(windows))]
+                // Those that slept already still take memory.
                 for t in self.tabs.iter_mut().filter(|t| t.view.as_ref().is_some_and(|v| v.suspended)) {
                     n += !t.going as i32;
                     t.going = true;
@@ -3076,13 +3066,13 @@ impl App {
                 let t = &mut self.tabs[i];
                 if let Some(v) = &t.view {
                     v.use_blocker(fresh);
-                    #[cfg(not(windows))]
                     match t.kept.take() {
+                        #[cfg(windows)]
+                        Some((u, k)) if u == url => v.revive(id, &url, k),
+                        #[cfg(not(windows))]
                         Some((u, k)) if u == url => v.revive(k),
                         _ => v.first(id, &url),
                     }
-                    #[cfg(windows)]
-                    v.first(id, &url);
                 }
                 if i == self.active && t.page == Page::Web && unsafe { GetFocus() } != self.edit {
                     self.focus_content();
@@ -3307,8 +3297,8 @@ impl App {
         changed |= self.count_carbon(false);
         let total = self.mem_total();
         if let Some((before, saved, at)) = &mut self.doused {
-            // On macOS the round before this one has let the tabs go.
-            if saved.is_none() && at.elapsed() > Duration::from_millis(if cfg!(windows) { 2500 } else { 5200 }) {
+            // The round before this one has let the tabs go.
+            if saved.is_none() && at.elapsed() > Duration::from_millis(5200) {
                 *saved = Some(before.saturating_sub(total));
                 changed = true;
             } else if at.elapsed() > Duration::from_secs(12) {
@@ -3316,7 +3306,14 @@ impl App {
                 changed = true;
             }
         }
-        let over = self.set.mem_limit > 0 && total > self.set.mem_limit;
+        #[cfg(windows)]
+        let used = self.mem.iter().map(|m| m.reserved).sum::<u64>() / 1_048_576;
+        #[cfg(not(windows))]
+        let used = total;
+        let over = self.set.mem_limit > 0 && used > self.set.mem_limit;
+        if over && self.minimized {
+            self.mem = engine::memory_report(self.env.as_ref()); // so that it stops once the others fit
+        }
         let sleep_secs = if over { self.set.sleep_secs.min(5) } else { self.set.sleep_secs };
         let (sleep, drop_after) = (Duration::from_secs(sleep_secs), Duration::from_secs(self.set.discard_min * 60));
         let quiet = crate::shell::idle_ms() >= 700;
@@ -3337,10 +3334,7 @@ impl App {
         for (i, t) in self.tabs.iter_mut().enumerate() {
             if t.shown || t.pinned || t.audio || t.pip || t.downloads > 0 || t.loading || store::on_site(&self.set.awake, &t.url) {
                 t.seen = Instant::now();
-                #[cfg(not(windows))]
-                {
-                    t.going = false;
-                }
+                t.going = false;
                 continue;
             }
             let idle = t.seen.elapsed();
@@ -3355,10 +3349,7 @@ impl App {
                 changed |= t.let_go();
             }
         }
-        #[cfg(not(windows))]
-        {
-            changed |= self.lighten(over);
-        }
+        changed |= self.lighten(over);
         if self.intro.is_none() && self.tabs[self.active].page != Page::Home || self.minimized {
             self.wall = None; // the wallpaper bitmap is only kept while the start page is in use
         }
@@ -3413,9 +3404,9 @@ impl App {
         n
     }
 
-    /// WebKit keeps nearly all memory of a sleeping page, so sleeping alone does not bring memory use below the limit.
-    /// Above it, the tab that was left alone longest is let go: one per round, until the others fit.
-    #[cfg(not(windows))]
+    /// WebKit keeps nearly all memory of a sleeping page, and WebView2 keeps all of it reserved, so sleeping alone does not
+    /// bring memory use below the limit. Above it, the tab that was left alone longest is let go: one per round, until the
+    /// others fit.
     fn lighten(&mut self, over: bool) -> bool {
         let mut changed = false;
         for t in self.tabs.iter_mut().filter(|t| t.going) {
