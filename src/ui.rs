@@ -950,8 +950,10 @@ impl App {
 
         // window buttons
         let zoomed = unsafe { IsZoomed(self.hwnd) }.as_bool();
+        // Beside the tabs at the side they are in the row of the toolbar.
+        let bh = if self.set.side_tabs { self.base_h() } else { s(if self.set.compact { 33 } else { 36 }) };
         for (i, (g, hit)) in [("\u{E8BB}", Hit::Close), (if zoomed || self.full() { "\u{E923}" } else { "\u{E922}" }, Hit::Max), ("\u{E921}", Hit::Min)].into_iter().enumerate().take(WINDOW_BUTTONS) {
-            let r = rect(w - s(46) * (i as i32 + 1), 0, s(46), s(if self.set.compact { 33 } else { 36 }));
+            let r = rect(w - s(46) * (i as i32 + 1), 0, s(46), bh);
             let v = self.glow(hit);
             if v > 0.0 {
                 c.fill(&r, lerp(base, if hit == Hit::Close { 0xe0263c } else { k.hover }, v));
