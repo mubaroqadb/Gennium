@@ -2413,6 +2413,28 @@ fn private_bytes(pid: u32) -> Option<(u64, u64)> {
     }
 }
 
+/// Nobody uses Gennium now: what it and the processes that the engine has for all pages hold in memory without touching it
+/// goes back to Windows, which brings it back when it is needed. It stays reserved. The processes of the pages are left
+/// alone, because a page that is slow to answer would be noticed.
+pub fn give_back(env: Option<&Env>) {
+    let give = |pid: u32| unsafe {
+        let Ok(h) = OpenProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return };
+        let _ = EmptyWorkingSet(h);
+        let _ = CloseHandle(h);
+    };
+    give(std::process::id());
+    let Some(list) = env.and_then(|e| e.cast::<ICoreWebView2Environment8>().ok()).and_then(|e| unsafe { e.GetProcessInfos().ok() }) else { return };
+    let mut n = 0;
+    let _ = unsafe { list.Count(&mut n) };
+    for p in (0..n).filter_map(|i| unsafe { list.GetValueAtIndex(i) }.ok()) {
+        let (mut kind, mut pid) = (COREWEBVIEW2_PROCESS_KIND::default(), 0);
+        let known = unsafe { p.Kind(&mut kind).and_then(|_| p.ProcessId(&mut pid)) };
+        if known.is_ok() && matches!(kind, COREWEBVIEW2_PROCESS_KIND_BROWSER | COREWEBVIEW2_PROCESS_KIND_GPU | COREWEBVIEW2_PROCESS_KIND_UTILITY) {
+            give(pid as u32);
+        }
+    }
+}
+
 /// What a site may use, in the order `View::permits` reports it.
 const PERMITS: [COREWEBVIEW2_PERMISSION_KIND; 3] = [COREWEBVIEW2_PERMISSION_KIND_CAMERA, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION];
 

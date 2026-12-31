@@ -80,6 +80,9 @@ const PLAIN: (&str, &str) = ("Situs ini tidak mendukung koneksi aman", "Orang di
 const CLIMB_MS: u32 = 5000;
 /// By how many MB the memory use has to change before the meter is drawn again, and by how many it is drawn at once.
 const METER_STEP: (u64, u64) = (5, 100);
+/// How long nobody has used Gennium before it gives memory back to Windows; see `engine::give_back`.
+#[cfg(windows)]
+const REST: Duration = Duration::from_secs(20);
 /// Sent by the update thread when it has news.
 pub const WM_UPDATE: u32 = WM_APP + 4;
 /// Sent by the extension thread when its download is finished.
@@ -726,6 +729,9 @@ pub struct App {
     painting: Option<std::sync::mpsc::Receiver<Painted>>,
     mem: Vec<Share>,
     minute: u16,
+    /// When Gennium was last used or busy. None: it has given back since then what it does not need.
+    #[cfg(windows)]
+    used: Option<Instant>,
     content: RECT,
     menu: HWND,
     pop: Option<ui::Pop>,
@@ -951,6 +957,8 @@ impl App {
             painting: None,
             mem: vec![],
             minute: 99,
+            #[cfg(windows)]
+            used: None,
             content: RECT::default(),
             menu,
             pop: None,
@@ -3317,6 +3325,17 @@ impl App {
         let sleep_secs = if over { self.set.sleep_secs.min(5) } else { self.set.sleep_secs };
         let (sleep, drop_after) = (Duration::from_secs(sleep_secs), Duration::from_secs(self.set.discard_min * 60));
         let quiet = crate::shell::idle_ms() >= 700;
+        #[cfg(windows)]
+        {
+            let idle = Duration::from_millis(crate::shell::idle_ms() as u64);
+            if self.dl_running() || self.tabs.iter().any(|t| t.loading || t.creating || t.audio || t.pip) {
+                self.used = Some(Instant::now());
+            } else if idle < REST && unsafe { GetForegroundWindow() } == self.hwnd {
+                self.used = Instant::now().checked_sub(idle);
+            } else if self.used.take_if(|at| at.elapsed() >= REST).is_some() {
+                engine::give_back(self.env.as_ref());
+            }
+        }
         #[cfg(not(windows))]
         crate::shell::watch_lock();
         for t in self.tabs.iter_mut().filter(|t| t.tidy > 0 && !t.loading) {
