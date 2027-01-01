@@ -1,6 +1,6 @@
 [package]
 name = "gennium"
-version = "1.4.5"
+version = "1.4.6"
 edition = "2021"
 description = "A light and safe web browser, written in Rust"
 repository = "https://github.com/mubaroqadb/Gennium"

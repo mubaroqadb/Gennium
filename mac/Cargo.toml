@@ -1,6 +1,6 @@
 [package]
 name = "gennium"
-version = "1.4.5"
+version = "1.4.6"
 edition = "2021"
 description = "Gennium, a light web browser for macOS: the shared code on AppKit and WebKit"
 license = "Apache-2.0"

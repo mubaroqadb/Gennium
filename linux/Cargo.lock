@@ -249,7 +249,7 @@ dependencies = [
 
 [[package]]
 name = "gennium"
-version = "1.4.5"
+version = "1.4.6"
 dependencies = [
  "gennium-win",
  "gtk4",
