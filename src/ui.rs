@@ -303,7 +303,7 @@ impl App {
         0
     }
     /// Width of the window buttons at the end of the topmost row.
-    fn tail(&self) -> i32 {
+    pub(super) fn tail(&self) -> i32 {
         #[cfg(target_os = "macos")]
         if lang::rtl() {
             return crate::lights_w(self.screen_dpi);
@@ -386,7 +386,7 @@ impl App {
     // ---- components ----
 
     /// Width of the toolbar. With vertical tabs, the window buttons and a gap for dragging are on this row too.
-    fn bar_w(&self, w: i32) -> i32 {
+    pub(super) fn bar_w(&self, w: i32) -> i32 {
         if self.set.side_tabs { w - self.tail() - self.s(32) } else { w }
     }
 
@@ -409,9 +409,13 @@ impl App {
         v
     }
     /// Left edge of the address box.
-    fn omni_x(&self) -> i32 {
+    pub(super) fn omni_x(&self) -> i32 {
         let left = [FORWARD, RELOAD, HOME].into_iter().filter(|i| self.tool(*i)).count() as i32;
         self.s(55 + 37 * (left + self.set.side_tabs as i32)) + if self.set.side_tabs { self.lead() } else { 0 }
+    }
+    /// The memory meter on a toolbar `w` wide. The rail shows it as well, also when it is narrow.
+    fn meter_shown(&self, w: i32) -> bool {
+        self.tool(METER) && !self.rail_tells() && !(self.set.side_tabs && w < self.s(620))
     }
     /// The carbon footprint gives way in a narrow window.
     fn carbon_shown(&self, w: i32) -> bool {
@@ -420,7 +424,7 @@ impl App {
     /// Width of the memory meter and the carbon footprint.
     fn meters_w(&self, w: i32) -> i32 {
         let gap = self.s(2);
-        (if self.tool(METER) && !self.rail_tells() { self.meters.1.0 + gap } else { 0 }) + if self.carbon_shown(w) { self.meters.1.1 + gap } else { 0 }
+        (if self.meter_shown(w) { self.meters.1.0 + gap } else { 0 }) + if self.carbon_shown(w) { self.meters.1.1 + gap } else { 0 }
     }
     /// Both are as wide as what they say now. Digits have one width, so the toolbar only moves when there is one more.
     pub(super) fn fit_meters(&mut self) {
@@ -451,16 +455,25 @@ impl App {
     fn tail_w(&self, w: i32) -> i32 {
         self.s(44) + self.extra_tools(w).len() as i32 * self.s(37) + self.meters_w(w)
     }
+    /// The icons in the address box: star, media, reader, and translation. In a narrow one the last of them give way to the
+    /// address.
+    fn omni_has(&self) -> [bool; 4] {
+        let t = &self.tabs[self.active];
+        let web = t.page == Page::Web;
+        let o = self.omni_rect(self.client_w());
+        let mut room = (o.right - o.left - self.s(34 + 8 + 90)) / self.s(30);
+        [!self.private && self.tool(STAR), self.tool(MEDIA) && !t.media.is_empty(), t.readable, self.tool(TRANSLATE)].map(|on| {
+            room -= (web && on) as i32;
+            web && on && room >= 0
+        })
+    }
     /// Whether the address bar shows the media button.
     fn has_media(&self) -> bool {
-        let t = &self.tabs[self.active];
-        t.page == Page::Web && self.tool(MEDIA) && !t.media.is_empty()
+        self.omni_has()[1]
     }
     /// Width of the space for icons at the right end of the address box.
     pub(super) fn omni_icons(&self) -> i32 {
-        let web = self.tabs[self.active].page == Page::Web;
-        let n = (web && self.tool(TRANSLATE)) as i32 + (web && !self.private && self.tool(STAR)) as i32 + (web && self.tabs[self.active].readable) as i32 + self.has_media() as i32;
-        self.s(8 + 30 * n)
+        self.s(8 + 30 * self.omni_has().into_iter().filter(|on| *on).count() as i32)
     }
 
     /// The address box in a window `w` wide.
@@ -473,7 +486,7 @@ impl App {
     fn omni_at(&self, w: i32) -> RECT {
         let x = self.omni_x();
         let w = self.bar_w(w);
-        rect(x, self.tool_y(), (w - x - self.tail_w(w) - self.s(10) - self.dl_pill_w(w) - self.ext_w()).max(self.s(60)), self.s(34))
+        rect(x, self.tool_y(), (w - x - self.tail_w(w) - self.s(10) - self.dl_pill_w(w) - self.ext_w()).max(self.s(50)), self.s(34))
     }
 
     /// Nobody types: the toolbar paints the address itself, and makes the name of the site stand out in it. Written from
@@ -1082,22 +1095,22 @@ impl App {
         if self.resting() {
             self.paint_address(&c, RECT { left: o.left + s(36), right: o.right - self.omni_icons() - self.offer_w, ..o }, &url);
         }
-        let starred = !self.private && self.tool(STAR);
-        if page == Page::Web && self.tool(TRANSLATE) {
+        let [starred, media, reader, translate] = self.omni_has();
+        if translate {
             let x = o.right - s(if starred { 64 } else { 34 });
             let on = self.tabs[self.active].translated || self.tabs[self.active].translating;
             self.button(&c, rect(x, o.top + s(3), s(28), s(28)), "\u{F2B7}", Hit::Translate, true, Some(if on { ac } else { k.dim }));
         }
-        if self.has_media() {
+        if media {
             let x = o.right - self.omni_icons() + s(4);
             let busy = self.tabs[self.active].media_wait > 0;
             self.button(&c, rect(x, o.top + s(3), s(28), s(28)), if busy { "\u{E916}" } else { "\u{E714}" }, Hit::Media, true, Some(ac));
         }
-        if page == Page::Web && self.tabs[self.active].readable {
-            let x = o.right - self.omni_icons() + s(if self.has_media() { 34 } else { 4 });
+        if reader {
+            let x = o.right - self.omni_icons() + s(if media { 34 } else { 4 });
             self.button(&c, rect(x, o.top + s(3), s(28), s(28)), "\u{E736}", Hit::Reader, true, Some(k.dim));
         }
-        if page == Page::Web && starred {
+        if starred {
             let marked = self.marks.iter().any(|m| m.url == url);
             let (g, col) = if marked { ("\u{E735}", ac) } else { ("\u{E734}", k.dim) };
             self.button(&c, rect(o.right - s(34), o.top + s(3), s(28), s(28)), g, Hit::Star, true, Some(col));
@@ -1140,7 +1153,7 @@ impl App {
         if pw > 0 {
             self.paint_dl_pill(&c, rect(w - tail - pw, y + s(1), pw - s(8), s(32)));
         }
-        if self.tool(METER) && !self.rail_tells() {
+        if self.meter_shown(w) {
             self.paint_meter(&c, rect(w - tail, y + s(1), self.meters.1.0, s(32)));
         }
         if self.carbon_shown(w) {

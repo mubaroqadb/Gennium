@@ -22,14 +22,20 @@ const PINS: i32 = 5;
 enum Slot { Head(u8), Tab(usize), New }
 
 impl App {
-    /// Width of the rail. In narrow windows only its icons.
+    /// Width of the rail. In narrow windows only its icons, and in the narrowest only the strip that opens it, so that the
+    /// address keeps its place on the toolbar beside it.
     pub(super) fn side_w(&self, w: i32) -> i32 {
         match self.set.side_tabs && !self.bar_hidden() {
             false => 0,
-            true if self.set.side_shut => self.s(SHUT),
-            true if self.set.side_slim || w < self.s(760) => self.s(SLIM),
+            true if self.set.side_shut || self.side_tight(w) => self.s(SHUT),
+            true if self.set.side_slim || w < self.s(880) + self.tail() => self.s(SLIM),
             true => self.s(WIDE),
         }
+    }
+
+    /// There is no room for the rail at all in a window `w` wide.
+    pub(super) fn side_tight(&self, w: i32) -> bool {
+        w < self.s(520) + self.tail()
     }
 
     /// The rail is open and shows the memory and the buttons that otherwise have their place on the toolbar.

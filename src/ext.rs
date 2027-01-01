@@ -772,9 +772,12 @@ impl App {
         }
     }
 
-    /// Extensions whose icon shows on the toolbar (pinned), with their index and whether they are on.
+    /// Extensions whose icon shows on the toolbar (pinned), with their index and whether they are on. Narrow windows show as
+    /// many as fit beside a usable address box; the puzzle button has all of them.
     pub(super) fn ext_bar(&self) -> Vec<(usize, bool)> {
-        self.live_exts().filter(|(_, e)| e.pin).map(|(i, e)| (i, e.on)).collect()
+        let w = self.client_w();
+        let free = self.bar_w(w - self.side_w(w)) - self.omni_x() - self.s(44 + 10 + 38 + 200);
+        self.live_exts().filter(|(_, e)| e.pin).map(|(i, e)| (i, e.on)).take((free.max(0) / self.s(34)) as usize).collect()
     }
 
     /// The real icon of the i-th extension, when it could be loaded from the manifest.

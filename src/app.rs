@@ -1215,7 +1215,7 @@ impl App {
     }
     /// The side tabs widen under the cursor: from a strip, or from their icons.
     fn side_grows(&self) -> bool {
-        self.set.side_tabs && (self.set.side_shut || self.set.side_slim)
+        self.set.side_tabs && (self.set.side_shut || self.set.side_slim || self.side_tight(self.client_w()))
     }
 
     /// Open or close the widened side tabs at once.
