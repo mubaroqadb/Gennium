@@ -761,7 +761,7 @@ impl App {
     /// Width of one item on the bookmarks bar, including the gap to the next one.
     fn mark_w(&self, c: &Canvas, e: &Entry) -> i32 {
         let name = match *e {
-            Entry::Folder(i, _) => &self.marks[i].folder,
+            Entry::Folder(i, _) => step(&self.marks[i].folder, ""),
             Entry::Mark(_) if self.set.mark_icons => return self.s(32 + 4),
             Entry::Mark(i) => &self.marks[i].title,
             Entry::Up => return 0,
@@ -1208,8 +1208,8 @@ impl App {
             });
             for (n, e) in all.into_iter().enumerate() {
                 let (name, hit) = match e {
-                    Entry::Folder(i, _) => (&self.marks[i].folder, Hit::Folder(i)),
-                    Entry::Mark(i) => (&self.marks[i].title, Hit::Mark(i)),
+                    Entry::Folder(i, _) => (step(&self.marks[i].folder, ""), Hit::Folder(i)),
+                    Entry::Mark(i) => (self.marks[i].title.as_str(), Hit::Mark(i)),
                     Entry::Up => continue,
                 };
                 let bw = self.mark_w(&c, &e) - s(4);
@@ -2347,7 +2347,8 @@ impl App {
         let n = if page == Page::Bookmarks { marks.len() } else { self.row_count() };
         self.last_row.set((i32::MIN, 0));
         let finding = page == Page::Bookmarks && !self.seek.trim().is_empty();
-        let pin = if self.seek_shown() { s(42) } else { 0 };
+        let picking = page == Page::Bookmarks && self.picks.is_some();
+        let pin = if self.seek_shown() { s(if picking { 42 + picks::BAR } else { 42 }) } else { 0 };
         let from = self.hits.len();
         self.scroll_max = (pin + s(14 + BELOW + 20) + n as i32 * rh - (area.bottom - area.top)).max(0);
         let y0 = area.top + pin + s(14) - self.scroll;
@@ -2355,8 +2356,7 @@ impl App {
         let sub = match page {
             Page::Bookmarks if finding => trf("{} bookmark cocok", &[&n]),
             Page::History => trf("{} kunjungan tersimpan di komputer ini", &[&n]),
-            Page::Bookmarks if self.open_dir().is_empty() => trf("{} situs tersimpan", &[&self.marks.len()]),
-            Page::Bookmarks => trf("{} situs tersimpan", &[&(n - 1)]),
+            Page::Bookmarks => trf("{} situs tersimpan", &[&self.marks.iter().filter(|m| inside(&m.folder, self.open_dir())).count()]),
             _ => trf("Total {} MB  ·  diperbarui otomatis", &[&self.mem_total()]),
         };
         let head = match page {
@@ -2365,7 +2365,7 @@ impl App {
         };
         let button = match page {
             Page::History if n > 0 => tr("Hapus semua"),
-            Page::Bookmarks => tr("Tambah"),
+            Page::Bookmarks if !picking => tr("Tambah"),
             _ => "",
         };
         let bw = if button.is_empty() { 0 } else { c.text_width(button, &self.fonts.semi) + s(62) };
@@ -2375,10 +2375,15 @@ impl App {
             _ if finding => tr("Tidak ada bookmark dengan judul atau alamat itu"),
             _ => tr("Belum ada bookmark. Klik bintang di kotak alamat untuk menambah."),
         };
-        self.hero(&c, hero, &head, &sub, bw, none);
+        // Picking several makes sense once there is something to pick.
+        let pw = if page == Page::Bookmarks && n > 0 && !picking { c.text_width(tr("Pilih"), &self.fonts.semi) + s(62) } else { 0 };
+        self.hero(&c, hero, &head, &sub, bw + if pw > 0 { pw + s(8) } else { 0 }, none);
+        if pw > 0 {
+            self.pill(&c, rect(hero.right - bw - s(8) - pw, y0 + s((HERO - KNOB) / 2), pw, s(KNOB)), "\u{E73E}", "Pilih", Hit::Pick(picks::START), false);
+        }
         if page == Page::History && n > 0 {
             self.pill(&c, rect(hero.right - bw, y0 + s((HERO - KNOB) / 2), bw, s(KNOB)), "\u{E74D}", "Hapus semua", Hit::ClearHistory, false);
-        } else if page == Page::Bookmarks {
+        } else if page == Page::Bookmarks && !picking {
             self.pill(&c, rect(hero.right - bw, y0 + s((HERO - KNOB) / 2), bw, s(KNOB)), "\u{E710}", "Tambah", Hit::AddMark, false);
         }
         let y1 = y0 + s(BELOW);
@@ -2393,12 +2398,18 @@ impl App {
             }
             let (title, sub, right, del) = self.row(i, &marks);
             let r = rect(x, y, w, rh);
-            let g = self.glow(Hit::Row(i)).max(self.glow(Hit::RowDel(i)));
+            let g = self.glow(Hit::Row(i)).max(self.glow(Hit::RowDel(i))).max(self.glow(Hit::RowPick(i)));
             self.flat_row(&c, &r, g);
             self.hits.push((r, Hit::Row(i)));
             let cy = (r.top + r.bottom) / 2;
             let mut end = r.right - s(18);
             let mut l = x + s(18);
+            let del = del && !picking;
+            if let (true, Some(e @ (Entry::Mark(_) | Entry::Folder(..)))) = (picking, marks.get(i)) {
+                self.row_box(&c, l, cy, *e, g);
+                l += s(picks::BOX);
+                self.hits.push((RECT { right: l, ..r }, Hit::RowPick(i)));
+            }
             match marks.get(i) {
                 Some(e) => self.mark_badge(&c, *e, l, cy - s(9), s(18)),
                 None => self.badge(&c, &sub, &title, l, cy - s(9), s(18), self.logo(host_of(&sub)).as_ref()),
@@ -2428,6 +2439,9 @@ impl App {
             if !address.is_empty() && mid + s(16) < end {
                 c.text(short(address), &RECT { left: mid + s(16), right: end, ..r }, &self.fonts.small, k.dim, LEFT);
             }
+        }
+        if picking {
+            self.paint_picks(&c, from, x, w);
         }
         if pin > 0 {
             self.paint_seek(&c, from, "Cari bookmark");
@@ -2760,35 +2774,48 @@ impl App {
                     let v = vec![
                         item("\u{E8A7}", "Buka di tab baru", "", Some(Ev::Go(b.url.clone()))),
                         item("\u{E8AC}", "Ganti nama", "", Some(Ev::MarkRename(i))),
-                        item("\u{E8DE}", "Pindahkan ke folder", "", Some(Ev::MoveMenu(i))),
+                        item("\u{E8DE}", "Pindahkan ke folder", "", Some(Ev::MoveMenu([(i, String::new())].into()))),
                         sep(),
                         item("\u{E74D}", "Hapus bookmark", "", Some(Ev::DelBookmark(i))),
                     ];
                     self.open_menu(v, 230, 4, None);
                 }
-                Modal::MoveMenu(i) => {
-                    let Some(here) = self.marks.get(i).map(|m| m.folder.clone()) else { continue };
-                    let mut names: Vec<&String> = self.marks.iter().map(|m| &m.folder).filter(|f| !f.is_empty()).collect();
-                    names.sort();
-                    names.dedup();
-                    let row = |glyph, text: String, on, ev| Item { look: Look::Row, glyph, text, key: String::new(), on, ev: Some(ev) };
-                    let mut v: Vec<Item> = names.into_iter().take(FOLDER_SHOW).map(|f| row("\u{E8B7}", f.clone(), *f == here, Ev::MoveMark(i, f.clone()))).collect();
+                Modal::MoveMenu(l) => {
+                    let here: Vec<(&str, &str)> = l.iter().filter_map(|(i, along)| Some((self.marks.get(*i)?.folder.as_str(), along.as_str()))).collect();
+                    if here.is_empty() {
+                        continue;
+                    }
+                    // A folder cannot move into itself, nor into one that it holds.
+                    let free = |to: &&str| !here.iter().any(|(f, along)| !along.is_empty() && inside(to, &f[..f.len() - along.len() + step(along, "").len()]));
+                    let row = |glyph, text: &str, on, ev| Item { look: Look::Row, glyph, text: text.into(), key: String::new(), on, ev: Some(ev) };
+                    let mut v: Vec<Item> = folders(&self.marks).into_iter().filter(free).take(FOLDER_SHOW).map(|f| row("\u{E8B7}", f, here.iter().all(|h| *h == (f, "")), Ev::MoveMarks(l.clone(), f.into()))).collect();
                     if !v.is_empty() {
                         v.push(sep());
                     }
-                    v.push(item("\u{E8F4}", "Folder baru…", "", Some(Ev::FolderNew(i))));
-                    if !here.is_empty() {
-                        v.push(item("\u{E711}", "Keluarkan dari folder", "", Some(Ev::MoveMark(i, String::new()))));
+                    let out = here.iter().any(|(f, along)| f != along);
+                    v.push(item("\u{E8F4}", "Folder baru…", "", Some(Ev::FolderNew(l.clone()))));
+                    if out {
+                        v.push(item("\u{E711}", "Keluarkan dari folder", "", Some(Ev::MoveMarks(l, String::new()))));
                     }
                     self.open_menu(v, 250, 9, None);
                 }
                 Modal::FolderList(i) => {
-                    let Some(f) = self.marks.get(i).map(|m| m.folder.clone()) else { continue };
-                    let all: Vec<&Bookmark> = self.marks.iter().filter(|m| m.folder == f).collect();
+                    let f = self.dir_of(i, "");
+                    if f.is_empty() {
+                        continue;
+                    }
+                    let n = self.marks.iter().filter(|m| inside(&m.folder, &f)).count();
                     let row = |glyph, text: String, ev| Item { look: Look::Row, glyph, text, key: String::new(), on: false, ev: Some(ev) };
-                    let mut v: Vec<Item> = all.iter().take(FOLDER_SHOW).map(|m| row("", m.title.clone(), Ev::OpenMark(m.url.clone()))).collect();
+                    let mut v: Vec<Item> = entries(&self.marks, &f).into_iter().filter_map(|e| match e {
+                        Entry::Mark(i) => Some(row("", self.marks[i].title.clone(), Ev::OpenMark(self.marks[i].url.clone()))),
+                        Entry::Folder(i, _) => {
+                            let d = self.dir_of(i, &f);
+                            Some(row("\u{E8B7}", leaf(&d).into(), Ev::MarkDir(d)))
+                        }
+                        Entry::Up => None,
+                    }).take(FOLDER_SHOW).collect();
                     v.push(sep());
-                    v.push(row("\u{E8B7}", trf("Lihat semua ({})", &[&all.len()]), Ev::MarkDir(f.clone())));
+                    v.push(row("\u{E8B7}", trf("Lihat semua ({})", &[&n]), Ev::MarkDir(f.clone())));
                     self.open_menu(v, 290, 10, Some(Hit::Folder(i)));
                 }
                 Modal::MoreMarks(n) => {
@@ -2797,18 +2824,20 @@ impl App {
                     let row = |glyph, text: String, ev| Item { look: Look::Row, glyph, text, key: String::new(), on: false, ev: Some(ev) };
                     let mut v: Vec<Item> = entries(&self.marks, "").into_iter().skip(n).take(room).filter_map(|e| match e {
                         Entry::Mark(i) => Some(row("", self.marks[i].title.clone(), Ev::OpenMark(self.marks[i].url.clone()))),
-                        Entry::Folder(i, _) => Some(row("\u{E8B7}", self.marks[i].folder.clone(), Ev::MarkDir(self.marks[i].folder.clone()))),
+                        Entry::Folder(i, _) => Some(row("\u{E8B7}", self.dir_of(i, ""), Ev::MarkDir(self.dir_of(i, "")))),
                         Entry::Up => None,
                     }).collect();
                     v.push(sep());
                     v.push(cmd("\u{E734}", "Semua bookmark", "Ctrl+Shift+O", Cmd::Bookmarks));
                     self.open_menu(v, 260, 12, Some(Hit::MoreMarks(n)));
                 }
-                Modal::FolderMenu(i) => {
-                    let Some(f) = self.marks.get(i).map(|m| m.folder.clone()) else { continue };
+                Modal::FolderMenu(f) => {
+                    if f.is_empty() {
+                        continue;
+                    }
                     let v = vec![
                         item("\u{E8A7}", "Buka semua di tab baru", "", Some(Ev::FolderOpen(f.clone()))),
-                        item("\u{E8AC}", "Ganti nama folder", "", Some(Ev::FolderRename(i))),
+                        item("\u{E8AC}", "Ganti nama folder", "", Some(Ev::FolderRename(f.clone()))),
                         item("\u{E711}", "Keluarkan semua isinya", "", Some(Ev::FolderFree(f.clone()))),
                         sep(),
                         item("\u{E74D}", "Hapus folder dan isinya", "", Some(Ev::FolderAsk(f))),
@@ -2820,12 +2849,13 @@ impl App {
                     self.open_ask(trf("Izinkan {} mengirim notifikasi Windows? Tabnya tidak akan ditidurkan supaya pesan tetap masuk.", &[&host]), "Izinkan", Some(Ev::NoteAllow(ask, o)), true)
                 }
                 Modal::NotesOff => self.open_ask("Notifikasi sedang dimatikan di Windows, jadi pesan dari situs belum akan muncul. Buka pengaturan Windows untuk menyalakannya?".into(), "Buka", Some(Ev::WinNotes), true),
+                Modal::AskPicks => self.open_ask(trf("Hapus {} bookmark? Tindakan ini tidak bisa dibatalkan.", &[&self.picked().len()]), "Hapus", Some(Ev::PicksDel), true),
                 Modal::AskFolder(f) => {
-                    let n = self.marks.iter().filter(|m| m.folder == f).count();
-                    self.open_ask(trf("Hapus folder {} beserta {} bookmark di dalamnya? Tindakan ini tidak bisa dibatalkan.", &[&f, &n]), "Hapus", Some(Ev::FolderDel(f)), true)
+                    let n = self.marks.iter().filter(|m| inside(&m.folder, &f)).count();
+                    self.open_ask(trf("Hapus folder {} beserta {} bookmark di dalamnya? Tindakan ini tidak bisa dibatalkan.", &[&leaf(&f), &n]), "Hapus", Some(Ev::FolderDel(f)), true)
                 }
                 Modal::ImportMenu => {
-                    let mut v: Vec<Item> = crate::shell::sources().into_iter().map(|(n, f)| item("\u{E734}", &n, "", Some(Ev::Import(f)))).collect();
+                    let mut v: Vec<Item> = crate::shell::sources().into_iter().map(|(n, f)| Item { text: n.clone(), ..item("\u{E734}", "", "", Some(Ev::Import(n, f))) }).collect();
                     if !v.is_empty() {
                         v.push(sep());
                     }
@@ -3642,15 +3672,14 @@ impl App {
                     }
                 } else if g == FOLDER_NEW || g == FOLDER_NAME {
                     let name: String = name.trim().chars().take(60).collect();
-                    let old = self.marks.get(self.mark_for).map(|m| m.folder.clone());
-                    if let (Some(old), false) = (old, name.is_empty()) {
-                        if g == FOLDER_NEW {
-                            self.marks[self.mark_for].folder = name;
-                        } else {
-                            self.marks.iter_mut().filter(|m| m.folder == old).for_each(|m| m.folder = name.clone());
-                            if self.mark_dir == old {
-                                self.mark_dir = name;
-                            }
+                    let (l, old) = (std::mem::take(&mut self.marks_for), std::mem::take(&mut self.folder_for));
+                    if g == FOLDER_NEW && !name.is_empty() {
+                        self.handle(Ev::MoveMarks(l, name));
+                    } else if !old.is_empty() && !name.is_empty() {
+                        let new = within(above(&old), &name);
+                        store::rename_folder(&mut self.marks, &old, &new);
+                        if inside(&self.mark_dir, &old) {
+                            self.mark_dir = format!("{new}{}", &self.mark_dir[old.len()..]);
                         }
                         self.save_marks();
                     }

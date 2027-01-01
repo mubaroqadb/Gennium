@@ -60,7 +60,7 @@ pub fn from_event(e: &NSEvent) -> VIRTUAL_KEY {
 
 /// Command, Option, and Shift stand for Ctrl, Alt, and Shift. Negative while the key is down.
 pub unsafe fn GetKeyState(k: i32) -> i16 {
-    let now = NSEvent::modifierFlags_class();
+    let now = crate::host::modifiers();
     let want = match VIRTUAL_KEY(k as u16) {
         VK_CONTROL => NSEventModifierFlags::Command,
         VK_MENU => NSEventModifierFlags::Option,

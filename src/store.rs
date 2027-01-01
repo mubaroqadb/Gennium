@@ -600,22 +600,65 @@ pub enum Entry {
     Mark(usize),
 }
 
+/// Between the name of a folder and that of the folder inside it.
+const IN: &str = " / ";
+
+/// True when folder `f` is `dir` or lies inside it. Everything lies inside the top level.
+pub fn inside(f: &str, dir: &str) -> bool {
+    dir.is_empty() || f.strip_prefix(dir).is_some_and(|r| r.is_empty() || r.starts_with(IN))
+}
+
+/// The folder to show in `dir` for a bookmark further down in `f`.
+pub fn step<'a>(f: &'a str, dir: &str) -> &'a str {
+    let from = if dir.is_empty() { 0 } else { dir.len() + IN.len() };
+    f.get(from..).and_then(|r| r.find(IN)).map_or(f, |n| &f[..from + n])
+}
+
+/// The name of a folder without those around it.
+pub fn leaf(f: &str) -> &str {
+    f.rsplit(IN).next().unwrap_or(f)
+}
+
+/// The folder around `f`; empty for the top level.
+pub fn above(f: &str) -> &str {
+    f.rfind(IN).map_or("", |n| &f[..n])
+}
+
+/// The path of folder `f` counted from `dir`, which holds it.
+pub fn below<'a>(f: &'a str, dir: &str) -> &'a str {
+    let rest = &f[dir.len()..];
+    rest.strip_prefix(IN).unwrap_or(rest)
+}
+
+/// The path of folder `name` in `dir`.
+pub fn within(dir: &str, name: &str) -> String {
+    if dir.is_empty() || name.is_empty() { format!("{dir}{name}") } else { format!("{dir}{IN}{name}") }
+}
+
+/// Every folder, also those that only hold other folders.
+pub fn folders(marks: &[Bookmark]) -> std::collections::BTreeSet<&str> {
+    let mut all = std::collections::BTreeSet::new();
+    for m in marks {
+        let mut f = m.folder.as_str();
+        while !f.is_empty() && all.insert(f) {
+            f = above(f);
+        }
+    }
+    all
+}
+
 /// The content of folder `dir`, or the top level when empty: a folder appears where its first bookmark is.
 pub fn entries(marks: &[Bookmark], dir: &str) -> Vec<Entry> {
-    let mut out = Vec::new();
-    if !dir.is_empty() {
-        out.push(Entry::Up);
-        out.extend((0..marks.len()).filter(|i| marks[*i].folder == dir).map(Entry::Mark));
-        return out;
-    }
+    let mut out = if dir.is_empty() { vec![] } else { vec![Entry::Up] };
     let mut at: std::collections::HashMap<&str, usize> = Default::default();
-    for (i, m) in marks.iter().enumerate() {
-        if m.folder.is_empty() {
+    for (i, m) in marks.iter().enumerate().filter(|(_, m)| inside(&m.folder, dir)) {
+        let f = step(&m.folder, dir);
+        if m.folder == dir {
             out.push(Entry::Mark(i));
-        } else if let Some(Entry::Folder(_, n)) = at.get(m.folder.as_str()).and_then(|k| out.get_mut(*k)) {
+        } else if let Some(Entry::Folder(_, n)) = at.get(f).and_then(|k| out.get_mut(*k)) {
             *n += 1;
         } else {
-            at.insert(&m.folder, out.len());
+            at.insert(f, out.len());
             out.push(Entry::Folder(i, 1));
         }
     }
@@ -633,44 +676,57 @@ pub fn seek_marks(marks: &[Bookmark], words: &str) -> Vec<Entry> {
     (0..marks.len()).filter(|i| fits(&marks[*i])).map(Entry::Mark).collect()
 }
 
-/// Move a bookmark to the end of folder `to`, without moving the folder itself. Empty: take it out of its folder.
-pub fn move_mark(marks: &mut Vec<Bookmark>, i: usize, to: String) {
-    let mut m = marks.remove(i);
-    let near = if to.is_empty() { &m.folder } else { &to };
-    let at = marks.iter().rposition(|b| b.folder == *near).map_or(i, |k| k + 1);
-    m.folder = to;
-    marks.insert(at, m);
-}
+/// Bookmarks on their way to another folder: each with the folders that come along, when it lies in one that moves.
+pub type Load = std::collections::BTreeMap<usize, String>;
 
-/// Drag bookmark `from` to the place of bookmark `to`; `whole`: its whole folder moves along. Returns the new
-/// position.
-pub fn shift_mark(marks: &mut Vec<Bookmark>, from: usize, to: usize, whole: bool) -> usize {
-    let folder = marks[from].folder.clone();
-    if !whole && !folder.is_empty() {
-        // Inside a folder: its content trades places, the folder itself stays put.
-        let at: Vec<usize> = (0..marks.len()).filter(|i| marks[*i].folder == folder).collect();
-        let (Some(a), Some(b)) = (at.iter().position(|i| *i == from), at.iter().position(|i| *i == to)) else { return from };
-        let mut k = a;
-        while k != b {
-            let n = if b > k { k + 1 } else { k - 1 };
-            marks.swap(at[k], at[n]);
-            k = n;
-        }
-        return to;
-    }
-    let mine = |i: usize, m: &Bookmark| if whole { m.folder == folder } else { i == from };
-    if mine(to, &marks[to]) {
-        return from;
-    }
-    let before = (0..to).filter(|i| !mine(*i, &marks[*i])).count();
-    let at = before + (to > from) as usize;
+/// Move bookmarks to the end of folder `to`, without moving the folder itself. Empty: take them out of their folder.
+pub fn move_marks(marks: &mut Vec<Bookmark>, load: &Load, to: &str) {
+    let Some((start, first)) = load.keys().next().and_then(|i| Some((*i, marks.get(*i)?.folder.clone()))) else { return };
     let (mut block, mut rest) = (Vec::new(), Vec::new());
     for (i, m) in std::mem::take(marks).into_iter().enumerate() {
-        if if whole { m.folder == folder } else { i == from } { block.push(m) } else { rest.push(m) }
+        match load.get(&i) {
+            Some(along) => block.push(Bookmark { folder: within(to, along), ..m }),
+            None => rest.push(m),
+        }
     }
+    let near = if to.is_empty() { &first } else { to };
+    let at = rest.iter().rposition(|b| b.folder == near).map_or(start, |k| k + 1);
     rest.splice(at..at, block);
     *marks = rest;
-    at
+}
+
+/// Folder `old` with everything in it becomes `new`. Empty: what it holds moves to the top level.
+pub fn rename_folder(marks: &mut [Bookmark], old: &str, new: &str) {
+    for m in marks.iter_mut().filter(|m| inside(&m.folder, old)) {
+        m.folder = within(new, below(&m.folder, old));
+    }
+}
+
+/// Drag bookmark `from` to the place of bookmark `to`, both shown in folder `dir`; `whole`: the folder that holds it
+/// there moves along. Bookmarks outside `dir` stay put. Returns the new position.
+pub fn shift_mark(marks: &mut [Bookmark], from: usize, to: usize, whole: bool, dir: &str) -> usize {
+    let at: Vec<usize> = (0..marks.len()).filter(|i| inside(&marks[*i].folder, dir)).collect();
+    let folder = step(&marks[from].folder, dir).to_string();
+    let mine = |i: usize, m: &Bookmark| if whole { inside(&m.folder, &folder) } else { i == from };
+    if mine(to, &marks[to]) || !at.contains(&from) || !at.contains(&to) {
+        return from;
+    }
+    let (mut block, mut rest) = (Vec::new(), Vec::new());
+    let mut place = (to > from) as usize;
+    for i in &at {
+        let m = std::mem::take(&mut marks[*i]);
+        if mine(*i, &m) {
+            block.push(m);
+        } else {
+            place += (*i < to) as usize;
+            rest.push(m);
+        }
+    }
+    rest.splice(place..place, block);
+    for (i, m) in at.iter().zip(rest) {
+        marks[*i] = m;
+    }
+    at[place]
 }
 
 /// Find suggestions for the address box: bookmarks first, then recent history.
@@ -767,19 +823,24 @@ mod tests {
             let (f, n) = w.split_once('/').unwrap_or(("", w));
             Bookmark { url: n.into(), title: n.into(), folder: f.into() }
         }).collect::<Vec<_>>();
-        let geser = |t: &str, a, b, whole| {
+        let geser = |t: &str, a, b, whole, dir| {
             let mut m = buat(t);
-            let at = shift_mark(&mut m, a, b, whole);
+            let at = shift_mark(&mut m, a, b, whole, dir);
             (m.iter().map(|m| m.title.as_str()).collect::<Vec<_>>().join(""), at)
         };
-        assert_eq!(geser("a b c d", 0, 2, false), ("bcad".into(), 2));
-        assert_eq!(geser("a b c d", 3, 1, false), ("adbc".into(), 1));
-        assert_eq!(geser("a F/x b F/y c", 1, 4, true), ("abcxy".into(), 3));
-        assert_eq!(geser("a F/x b F/y c", 1, 0, true), ("xyabc".into(), 0));
-        assert_eq!(geser("a F/x b F/y F/z", 1, 4, false), ("aybzx".into(), 4));
-        assert_eq!(geser("a F/x b F/y F/z", 4, 1, false), ("azbxy".into(), 1));
-        assert_eq!(geser("a F/x F/y b", 0, 1, false), ("xayb".into(), 1));
-        assert_eq!(geser("F/x F/y", 0, 1, true), ("xy".into(), 0));
+        assert_eq!(geser("a b c d", 0, 2, false, ""), ("bcad".into(), 2));
+        assert_eq!(geser("a b c d", 3, 1, false, ""), ("adbc".into(), 1));
+        assert_eq!(geser("a F/x b F/y c", 1, 4, true, ""), ("abcxy".into(), 3));
+        assert_eq!(geser("a F/x b F/y c", 1, 0, true, ""), ("xyabc".into(), 0));
+        assert_eq!(geser("a F/x b F/y F/z", 1, 4, false, "F"), ("aybzx".into(), 4));
+        assert_eq!(geser("a F/x b F/y F/z", 4, 1, false, "F"), ("azbxy".into(), 1));
+        assert_eq!(geser("a F/x F/y b", 0, 1, false, ""), ("xayb".into(), 1));
+        assert_eq!(geser("F/x F/y", 0, 1, true, ""), ("xy".into(), 0));
+        // A folder in a folder moves with what it holds, and whatever lies elsewhere stays put.
+        let m = |n: &str, f: &str| Bookmark { url: n.into(), title: n.into(), folder: f.into() };
+        let mut l = [m("x", "F"), m("a", ""), m("y", "F / G"), m("z", "F / G / H"), m("w", "F")];
+        assert_eq!(shift_mark(&mut l, 2, 0, true, "F"), 0);
+        assert_eq!(l.iter().map(|m| m.title.as_str()).collect::<String>(), "yazxw");
     }
 
     #[test]
@@ -811,11 +872,31 @@ mod tests {
         assert_eq!(entries(&m, ""), [Entry::Mark(0), Entry::Folder(1, 2), Entry::Folder(2, 1), Entry::Mark(4)]);
         assert_eq!(entries(&m, "A"), [Entry::Up, Entry::Mark(1), Entry::Mark(3)]);
         let mut l = m.to_vec();
-        move_mark(&mut l, 0, "B".into());
+        let load = |l: &[(usize, &str)]| l.iter().map(|(i, f)| (*i, f.to_string())).collect::<Load>();
+        move_marks(&mut l, &load(&[(0, "")]), "B");
         assert_eq!(l.iter().map(|b| b.url.as_str()).collect::<String>(), "23145");
         assert_eq!(entries(&l, ""), [Entry::Folder(0, 2), Entry::Folder(1, 2), Entry::Mark(4)]);
-        move_mark(&mut l, 0, String::new());
+        move_marks(&mut l, &load(&[(0, "")]), "");
         assert_eq!(l.iter().map(|b| b.url.as_str()).collect::<String>(), "31425");
+        move_marks(&mut l, &load(&[(0, ""), (2, "A"), (4, "")]), "C");
+        assert_eq!(l.iter().map(|b| format!("{}{} ", b.url, b.folder)).collect::<String>(), "3C 4C / A 5C 1B 2 ");
+        // Folders in folders: each level shows only what is right in it, and counts everything below.
+        let n = [b("1", "X / Y / Z"), b("2", "X"), b("3", "XY"), b("4", "X / Y"), b("5", "X / W")];
+        assert_eq!(entries(&n, ""), [Entry::Folder(0, 4), Entry::Folder(2, 1)]);
+        assert_eq!(entries(&n, "X"), [Entry::Up, Entry::Folder(0, 2), Entry::Mark(1), Entry::Folder(4, 1)]);
+        assert_eq!(entries(&n, "X / Y"), [Entry::Up, Entry::Folder(0, 1), Entry::Mark(3)]);
+        assert_eq!((step("X / Y / Z", ""), step("X / Y / Z", "X"), step("X", "")), ("X", "X / Y", "X"));
+        assert_eq!((leaf("X / Y"), leaf("X"), above("X / Y / Z"), above("X")), ("Y", "X", "X / Y", ""));
+        assert_eq!((below("X / Y / Z", "X"), below("X", "X"), below("X / Y", "")), ("Y / Z", "", "X / Y"));
+        assert_eq!(folders(&n).into_iter().collect::<Vec<_>>(), ["X", "X / W", "X / Y", "X / Y / Z", "XY"]);
+        let named = |old: &str, new: &str| {
+            let mut n = n.to_vec();
+            rename_folder(&mut n, old, new);
+            n.into_iter().map(|m| m.folder).collect::<Vec<_>>()
+        };
+        assert_eq!(named("X", "Q"), ["Q / Y / Z", "Q", "XY", "Q / Y", "Q / W"]);
+        assert_eq!(named("X", ""), ["Y / Z", "", "XY", "Y", "W"]);
+        assert_eq!(named("X / Y", "X"), ["X / Z", "X", "XY", "X", "X / W"]);
         // Files from old versions without folders still load, and bookmarks without one are written as before.
         let old: Bookmark = serde_json::from_str(r#"{"url":"u","title":"t"}"#).unwrap();
         assert!(old.folder.is_empty() && !serde_json::to_string(&old).unwrap().contains("folder"));

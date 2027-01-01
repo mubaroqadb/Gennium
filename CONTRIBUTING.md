@@ -50,6 +50,7 @@ For anything larger than a small fix, open an issue first so we can agree on the
 | `src/shop.rs`, `src/shop_page.rs`, `extensions/` | The [store](docs/extension-store.md): its catalog, its page, and one file for every extension in it |
 | `src/passwords.rs` | Import of passwords from a CSV file, on Windows |
 | `src/translate.rs` | Translator for pages and selected text, contributed by [PhamTriHien](https://github.com/PhamTriHien) |
+| `src/picks.rs` | Picking many bookmarks, to delete or move them at once |
 | `src/moving.rs` | Export and import of bookmarks, history, and settings, for moving to another computer |
 | `src/web.rs` | The requests Gennium itself sends |
 | `src/update.rs`, `src/renew.rs` | New versions: finding and checking them, and how a portable Gennium on Windows puts one in its own place |

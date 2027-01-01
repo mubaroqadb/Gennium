@@ -718,6 +718,20 @@ pub fn edit_side(h: HWND, right: bool) {
     }
 }
 
+#[cfg(feature = "uji")]
+thread_local! {
+    /// The modifiers of the last key or button, which a script does not really hold down.
+    static PRESSED: Cell<NSEventModifierFlags> = const { Cell::new(NSEventModifierFlags::empty()) };
+}
+
+/// Command, Shift, and the like, as they are held right now.
+pub fn modifiers() -> NSEventModifierFlags {
+    let now = NSEvent::modifierFlags_class();
+    #[cfg(feature = "uji")]
+    let now = now | PRESSED.get();
+    now
+}
+
 /// The window or box of ours that has the keyboard; null for a web page or another program.
 pub(crate) fn focus() -> HWND {
     let key = NSApplication::sharedApplication(mtm()).keyWindow();
@@ -765,6 +779,8 @@ fn keep_watch() {
 
 /// True when the event has been dealt with.
 fn before(e: &NSEvent) -> bool {
+    #[cfg(feature = "uji")]
+    PRESSED.set(e.modifierFlags());
     let Some(at) = e.window(mtm()) else { return false };
     let Some(id) = WINS.with_borrow(|w| w.values().find(|w| w.field.is_none() && w.window == at).map(|w| w.id)) else { return false };
     if e.r#type() == NSEventType::KeyDown {

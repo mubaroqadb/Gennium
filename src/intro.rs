@@ -74,10 +74,10 @@ impl App {
                 return;
             }
             (BRING.., _) => {
-                if let Some((_, from, done)) = i.from.get_mut((how - BRING) as usize).filter(|f| !f.2) {
+                if let Some((name, from, done)) = i.from.get_mut((how - BRING) as usize).filter(|f| !f.2) {
                     *done = true;
-                    let from = from.clone();
-                    self.import(&from);
+                    let (name, from) = (name.clone(), from.clone());
+                    self.import(&name, &from);
                 }
                 return;
             }

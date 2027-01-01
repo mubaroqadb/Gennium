@@ -425,6 +425,10 @@ fn before(h: HWND, vk: u16) -> bool {
     if h != MAIN.get() && h != seek {
         return false;
     }
+    if let Some(ev) = app::picks::key(vk, chord & keys::CTRL != 0).filter(|_| h != seek) {
+        dispatch(ev);
+        return true;
+    }
     let ev = match key {
         VK_HOME | VK_END | VK_PRIOR | VK_NEXT | VK_UP | VK_DOWN if h == seek && matches!(key, VK_HOME | VK_END) || !plain => return false,
         VK_PRIOR | VK_NEXT | VK_HOME | VK_END | VK_UP | VK_DOWN => Ev::Scroll(vk),

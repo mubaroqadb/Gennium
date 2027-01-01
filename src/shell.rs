@@ -1,5 +1,5 @@
 //! Relations with Windows and other browsers: the default browser, and bookmarks that can be imported.
-use crate::store::{entries, Bookmark, Entry, Visit, HISTORY_MAX};
+use crate::store::{entries, leaf, step, Bookmark, Entry, Visit, HISTORY_MAX};
 use std::path::{Path, PathBuf};
 #[cfg(windows)]
 use windows::core::{w, HSTRING, PCWSTR};
@@ -383,7 +383,7 @@ fn read_html(raw: &[u8]) -> Option<Vec<Bookmark>> {
     Some(out)
 }
 
-/// Nested folders become one name, because Gennium's folders have only one level.
+/// The path of a folder, the way `store` keeps folders in folders.
 fn join(path: &[String]) -> String {
     path.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" / ")
 }
@@ -395,18 +395,22 @@ pub fn to_html(marks: &[Bookmark]) -> String {
         "<!DOCTYPE NETSCAPE-Bookmark-file-1>\r\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\r\n\
          <TITLE>Bookmarks</TITLE>\r\n<H1>Bookmarks</H1>\r\n<DL><p>\r\n",
     );
-    let line = |i: usize| format!("    <DT><A HREF=\"{}\">{}</A>\r\n", esc(&marks[i].url), esc(&marks[i].title));
-    for e in entries(marks, "") {
-        match e {
-            Entry::Mark(i) => out.push_str(&line(i)),
-            Entry::Folder(i, _) => {
-                out.push_str(&format!("    <DT><H3>{}</H3>\r\n    <DL><p>\r\n", esc(&marks[i].folder)));
-                (i..marks.len()).filter(|k| marks[*k].folder == marks[i].folder).for_each(|k| out.push_str(&line(k)));
-                out.push_str("    </DL><p>\r\n");
+    // What is in folder `dir`, and in the folders there.
+    fn walk(marks: &[Bookmark], dir: &str, esc: &dyn Fn(&str) -> String, out: &mut String) {
+        for e in entries(marks, dir) {
+            match e {
+                Entry::Mark(i) => out.push_str(&format!("    <DT><A HREF=\"{}\">{}</A>\r\n", esc(&marks[i].url), esc(&marks[i].title))),
+                Entry::Folder(i, _) => {
+                    let f = step(&marks[i].folder, dir);
+                    out.push_str(&format!("    <DT><H3>{}</H3>\r\n    <DL><p>\r\n", esc(leaf(f))));
+                    walk(marks, f, esc, out);
+                    out.push_str("    </DL><p>\r\n");
+                }
+                Entry::Up => {}
             }
-            Entry::Up => {}
         }
     }
+    walk(marks, "", &esc, &mut out);
     out + "</DL><p>\r\n"
 }
 
@@ -468,6 +472,8 @@ mod tests {
         assert_eq!(f, [("a", ""), ("b", "K & L / M"), ("c", "K & L"), ("d", "")]);
         let r = super::read(super::to_html(&d).as_bytes()).unwrap();
         assert_eq!(r.iter().map(|b| (b.title.as_str(), b.folder.as_str())).collect::<Vec<_>>(), f);
+        // Other browsers get folders in folders, not one folder with a long name.
+        assert!(super::to_html(&d).contains("<H3>K &amp; L</H3>") && super::to_html(&d).contains("<H3>M</H3>"));
         // An export reads back exactly the same.
         let again = super::read(super::to_html(&l).as_bytes()).unwrap();
         assert_eq!(again.iter().map(|b| (b.url.as_str(), b.title.as_str())).collect::<Vec<_>>(), v);

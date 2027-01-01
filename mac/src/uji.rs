@@ -4,7 +4,7 @@
 //! ```text
 //! klik X Y     press and release the left button; positions are points from the top left
 //! dobel X Y    double click        kanan X Y   right button        tengah X Y  middle button
-//! klikcmd X Y  with Command held   status      write the state of the window to stderr
+//! klikcmd X Y  with Command held   klikshift X Y  with Shift held   status      write the state of the window to stderr
 //! geser X Y    move the mouse      tarik X Y X2 Y2   drag
 //! gulir X Y N  scroll by N points
 //! tombol CODE [cmd] [shift] [alt] [ctrl]   a key by its number
@@ -21,6 +21,7 @@
 //! cari TEXT    search the settings or bookmarks; their box only takes keys in the window of the user
 //! ekspor FILE  as if this file was chosen for the export of all data
 //! impor FILE   the same for the import
+//! bookmark FILE   as if this file was chosen for the import of bookmarks
 //! usik         ask everything of the tabs that sleep; a frozen page must not end the program
 //! ```
 //! Clicks go to the menu or dialog when one is open, and to the main window otherwise.
@@ -116,6 +117,7 @@ fn run(l: &str) {
         ("klik", [x, y]) => [T::MouseMoved, T::LeftMouseDown, T::LeftMouseUp].into_iter().for_each(|k| mouse(k, *x, *y, 1)),
         ("dobel", [x, y]) => [(T::LeftMouseDown, 1), (T::LeftMouseUp, 1), (T::LeftMouseDown, 2), (T::LeftMouseUp, 2)].into_iter().for_each(|k| mouse(k.0, *x, *y, k.1)),
         ("kanan", [x, y]) => [T::RightMouseDown, T::RightMouseUp].into_iter().for_each(|k| mouse(k, *x, *y, 1)),
+        ("klikshift", [x, y]) => [T::LeftMouseDown, T::LeftMouseUp].into_iter().for_each(|k| press(k, *x, *y, 1, NSEventModifierFlags::Shift)),
         ("klikcmd", [x, y]) => [T::LeftMouseDown, T::LeftMouseUp].into_iter().for_each(|k| press(k, *x, *y, 1, NSEventModifierFlags::Command)),
         // The number of the button cannot be given to an NSEvent, so the handler of the page is called with one from below.
         ("tengah", [x, y]) => middle(*x, *y),
@@ -170,6 +172,7 @@ fn run(l: &str) {
         }
         ("ekspor", _) => crate::app::post(crate::app::Ev::DataOut(rest.into())),
         ("impor", _) => crate::app::post(crate::app::Ev::DataIn(rest.into())),
+        ("bookmark", _) => crate::app::post(crate::app::Ev::Import(String::new(), rest.into())),
         ("padamkan", _) => crate::app::post(crate::app::Ev::Douse),
         ("usik", _) => crate::with(|a| eprintln!("usik: {} tab", a.disturb_sleepers())),
         ("buka", _) => crate::with(|a| {

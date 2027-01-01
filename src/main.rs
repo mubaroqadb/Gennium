@@ -308,6 +308,10 @@ unsafe fn pre_translate(m: &MSG, hwnd: HWND, edit: HWND) -> bool {
     }
     if m.hwnd != edit && m.message == WM_KEYDOWN {
         let ctrl = down(VK_CONTROL);
+        if let Some(ev) = app::picks::key(vk, ctrl).filter(|_| !seek) {
+            dispatch(ev);
+            return true;
+        }
         let ev = match key {
             VK_F if ctrl => Ev::SeekFocus,
             VK_A if ctrl && seek => {

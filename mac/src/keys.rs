@@ -88,8 +88,8 @@ thread_local! {
 
 /// The key together with the modifiers held right now.
 pub fn held(vk: u16) -> u32 {
-    use objc2_app_kit::{NSEvent, NSEventModifierFlags as M};
-    let now = NSEvent::modifierFlags_class();
+    use objc2_app_kit::NSEventModifierFlags as M;
+    let now = windows::host::modifiers();
     let down = |m, bit| if now.contains(m) { bit } else { 0 };
     vk as u32 | down(M::Command, CTRL) | down(M::Shift, SHIFT) | down(M::Option, ALT) | down(M::Control, REAL)
 }

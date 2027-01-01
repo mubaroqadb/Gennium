@@ -182,8 +182,14 @@ impl Drop for Font {
 }
 
 fn add_round(path: *mut GpPath, r: &RECT, radius: i32) {
-    let d = (radius * 2).min(r.right - r.left).min(r.bottom - r.top);
+    let (w, h) = (r.right - r.left, r.bottom - r.top);
+    let d = (radius * 2).min(w).min(h);
+    if w <= 0 || h <= 0 {
+        return;
+    }
     if d <= 0 {
+        // Arcs without a size add nothing to a path.
+        unsafe { GdipAddPathRectangleI(path, r.left, r.top, w, h) };
         return;
     }
     unsafe {
@@ -541,5 +547,23 @@ mod tests {
         let f = super::starts_right;
         assert!(f("مرحبا!") && f("(12) مرحبا Gennium") && f("שלום"));
         assert!(!f("Gennium مرحبا") && !f("https://ar.wikipedia.org/wiki/مصر") && !f("123 !") && !f(""));
+    }
+
+    /// Lines are drawn as shapes with square corners.
+    #[test]
+    fn square_corners_are_drawn() {
+        use super::*;
+        startup();
+        let screen = unsafe { GetDC(None) };
+        let s = Surface::new(screen, 20, 20);
+        let c = Canvas::new(&s);
+        c.fill(&RECT { left: 0, top: 0, right: 20, bottom: 20 }, 0xffffff);
+        for (top, radius) in [(2, 0), (10, 2)] {
+            c.round(&RECT { left: 4, top, right: 16, bottom: top + 5 }, radius, 0xff00_0000);
+            let at = |x, y| unsafe { GetPixel(s.dc, x, y) }.0;
+            assert_eq!((at(10, top + 2), at(10, top + 6), at(1, top + 2)), (0, 0xffffff, 0xffffff), "radius {radius}");
+        }
+        drop(c);
+        unsafe { ReleaseDC(None, screen) };
     }
 }

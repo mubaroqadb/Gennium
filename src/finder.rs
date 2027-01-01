@@ -80,7 +80,7 @@ impl App {
         if self.part(TILES) {
             for e in entries(&self.marks, "").into_iter().take(MARKED) {
                 out.push(match e {
-                    Entry::Folder(i, n) => Found { what: What::Folder(i), group: "Bookmark", title: self.marks[i].folder.clone(), sub: n.to_string(), end: String::new() },
+                    Entry::Folder(i, n) => Found { what: What::Folder(i), group: "Bookmark", title: self.dir_of(i, ""), sub: n.to_string(), end: String::new() },
                     Entry::Mark(i) => Found { what: What::Page(self.marks[i].url.clone(), Some(i)), group: "Bookmark", title: self.marks[i].title.clone(), sub: short(&self.marks[i].url).into(), end: String::new() },
                     Entry::Up => continue,
                 });

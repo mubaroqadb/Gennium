@@ -47,6 +47,8 @@ mod rail;
 mod ui;
 #[path = "moving.rs"]
 mod moving;
+#[path = "picks.rs"]
+pub mod picks;
 
 thread_local! {
     pub static APP: RefCell<Option<App>> = const { RefCell::new(None) };
@@ -56,6 +58,8 @@ thread_local! {
     pub static SETTING_TEXT: Cell<bool> = const { Cell::new(false) };
     /// A menu or dialog is open.
     pub static POP_OPEN: Cell<bool> = const { Cell::new(false) };
+    /// Bookmarks are being picked, so Ctrl+A, Delete, and Esc belong to them.
+    static PICKING: Cell<bool> = const { Cell::new(false) };
     /// The dialog that waits for a new shortcut is open, so Alt with a key belongs to it.
     pub static KEYS_WAIT: Cell<bool> = const { Cell::new(false) };
     /// Full screen is active, so Esc means leaving it.
@@ -229,15 +233,19 @@ pub enum Ev {
     OpenMark(String),
     /// Open the Bookmarks page at this folder.
     MarkDir(String),
-    MoveMenu(usize),
-    MoveMark(usize, String),
-    FolderNew(usize),
-    FolderRename(usize),
+    MoveMenu(Load),
+    MoveMarks(Load, String),
+    /// Move these bookmarks to a folder that is named in a dialog.
+    FolderNew(Load),
+    FolderRename(String),
     FolderOpen(String),
     /// Move everything out of a folder.
     FolderFree(String),
     FolderAsk(String),
     FolderDel(String),
+    /// Something from the bar or the keys for picking bookmarks.
+    Picks(u8),
+    PicksDel,
     DelHistory(usize),
     Wallpaper(String),
     PickedImage(PathBuf),
@@ -307,7 +315,8 @@ pub enum Ev {
     /// Picture-in-picture result: turned on, or turned off. Both false means it failed.
     Pip(u64, bool, bool),
     /// Import bookmarks from another browser's file.
-    Import(PathBuf),
+    /// Take over bookmarks from a file, or from the browser with this name.
+    Import(String, PathBuf),
     /// Read passwords from an exported file, then add them once the user agrees.
     PassFile(PathBuf),
     PassGo(Vec<crate::passwords::Login>),
@@ -414,11 +423,12 @@ pub enum Modal {
     MarkMenu(usize),
     /// Folder contents, folder options, and the choice of a destination folder.
     FolderList(usize),
-    FolderMenu(usize),
-    MoveMenu(usize),
+    FolderMenu(String),
+    MoveMenu(Load),
     /// Bookmarks that do not fit on the bar, starting at this index.
     MoreMarks(usize),
     AskFolder(String),
+    AskPicks,
     JarMenu(JarFor),
     JarList,
     JarOne(u32),
@@ -477,7 +487,7 @@ pub const SEEK_ID: i32 = 2;
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Hit {
     Tab(u64), TabClose(u64), TabAudio(u64), NewTab, Side, Back, Forward, Reload, Home, Star, Reader, Translate, Media, Menu, Omni, Lock, Jar, Tool(u8),
-    Mark(usize), Folder(usize), MoreMarks(usize), Row(usize), RowDel(usize), ClearHistory, AddMark, Seek, SeekClear, Bar,
+    Mark(usize), Folder(usize), MoreMarks(usize), Row(usize), RowDel(usize), RowPick(usize), Pick(u8), ClearHistory, AddMark, Seek, SeekClear, Bar,
     Close, Max, Min, Meter, Carbon, Burn, Prefs, Command, Found(usize), Agent(usize), Shield, Nav(usize), Set(u8, u8), Group(u8),
     Downloads, PickDns, Bare, Upgrade, NoNews, Dl(usize, u8), Ext(usize, u8), Shop(usize), Intro(u8),
 }
@@ -695,8 +705,11 @@ pub struct App {
     seek_page: Page,
     /// Where the scroll bar was picked up: the cursor and the scroll position at that moment.
     bar_from: (i32, i32),
-    /// The bookmark being moved, or whose folder is being renamed, through a dialog.
+    /// The bookmark being renamed through a dialog, those on their way to a new folder, and the folder being renamed.
     mark_for: usize,
+    marks_for: Load,
+    folder_for: String,
+    picks: Option<picks::Picks>,
     /// The settings row drawn last: its bottom edge and its color. A row that starts right there joins its card.
     last_row: std::cell::Cell<(i32, u32)>,
     /// Settings rows are drawn on the page itself, without cards.
@@ -949,6 +962,9 @@ impl App {
             seek_page: Page::Bookmarks,
             bar_from: (0, 0),
             mark_for: 0,
+            marks_for: Load::new(),
+            folder_for: String::new(),
+            picks: None,
             last_row: std::cell::Cell::new((i32::MIN, 0)),
             flat: std::cell::Cell::new(false),
             walls_all: false,
@@ -2608,35 +2624,37 @@ impl App {
                 self.scroll = 0;
                 self.open_page(Page::Bookmarks);
             }
-            Ev::MoveMenu(i) => self.modals.push(Modal::MoveMenu(i)),
-            Ev::MoveMark(i, f) => {
-                if self.marks.get(i).is_some_and(|m| m.folder != f) {
-                    store::move_mark(&mut self.marks, i, f);
-                    self.save_marks();
-                }
+            Ev::MoveMenu(l) => self.modals.push(Modal::MoveMenu(l)),
+            Ev::MoveMarks(mut l, f) => {
+                l.retain(|i, along| self.marks.get(*i).is_some_and(|m| m.folder != within(&f, along)));
+                store::move_marks(&mut self.marks, &l, &f);
+                self.picks = None;
+                self.save_marks();
             }
-            Ev::FolderNew(i) => {
-                self.mark_for = i;
+            Ev::FolderNew(l) => {
+                self.marks_for = l;
                 self.open_name(ui::FOLDER_NEW, "");
             }
-            Ev::FolderRename(i) => {
-                if let Some(f) = self.marks.get(i).map(|m| m.folder.clone()) {
-                    self.mark_for = i;
-                    self.open_name(ui::FOLDER_NAME, &f);
-                }
+            Ev::FolderRename(f) => {
+                self.open_name(ui::FOLDER_NAME, leaf(&f));
+                self.folder_for = f;
             }
+            Ev::Picks(what) => self.picks_go(what),
+            Ev::PicksDel => self.picks_delete(),
             Ev::FolderOpen(f) => {
                 // Limited so that a large folder does not open hundreds of tabs at once.
-                let l: Vec<String> = self.marks.iter().filter(|m| m.folder == f).take(20).map(|m| m.url.clone()).collect();
+                let l: Vec<String> = self.marks.iter().filter(|m| inside(&m.folder, &f)).take(20).map(|m| m.url.clone()).collect();
                 l.iter().for_each(|u| self.open_new(u));
             }
             Ev::FolderFree(f) => {
-                self.marks.iter_mut().filter(|m| m.folder == f).for_each(|m| m.folder.clear());
+                store::rename_folder(&mut self.marks, &f, above(&f));
                 self.save_marks();
             }
             Ev::FolderAsk(f) => self.modals.push(Modal::AskFolder(f)),
+            // The top level is not a folder: everything lies inside it.
+            Ev::FolderDel(f) if f.is_empty() => {}
             Ev::FolderDel(f) => {
-                self.marks.retain(|m| m.folder != f);
+                self.marks.retain(|m| !inside(&m.folder, &f));
                 self.save_marks();
             }
             Ev::DelBookmark(i) => {
@@ -2756,7 +2774,7 @@ impl App {
                     self.modals.push(Modal::Msg(tr("Tidak ada video yang bisa dipindah di halaman ini. Putar videonya dulu, lalu coba lagi.").into()));
                 }
             }
-            Ev::Import(f) => self.import(&f),
+            Ev::Import(name, f) => self.import(&name, &f),
             Ev::ImportFile => self.modals.push(Modal::ImportFile),
             Ev::PassFile(f) => match std::fs::read(&f).ok().and_then(|b| crate::passwords::read(&b)) {
                 Some((v, skipped)) if !v.is_empty() => self.modals.push(Modal::AskPass(v, skipped)),
@@ -3693,15 +3711,19 @@ impl App {
         x >= 0 && x < self.content.left && p.y >= 0
     }
 
-    /// Take bookmarks from a file, or bookmarks and history from another browser's profile folder.
-    fn import(&mut self, file: &std::path::Path) {
+    /// Take bookmarks from a file, or bookmarks and history from the profile folder of browser `name`. They go to a
+    /// folder with that name, so that what comes from several places does not get mixed up.
+    fn import(&mut self, name: &str, file: &std::path::Path) {
         let (file, tmp) = (file.to_path_buf(), self.dir.join("impor-sementara"));
+        // Nobody knows which browser a file came from, so its own name has to do.
+        let home = if name.is_empty() { file.file_stem().unwrap_or_default().to_string_lossy().trim().into() } else { name.to_string() };
         self.ext_job(move || {
             let (marks, visits) = if file.is_dir() {
                 crate::shell::profile(&file, &tmp)
             } else {
                 (std::fs::read(&file).ok().and_then(|b| crate::shell::read(&b)), vec![])
             };
+            let marks = marks.map(|l| l.into_iter().map(|m| Bookmark { folder: within(&home, &m.folder), ..m }).collect());
             Some(crate::crx::Msg::Imported(marks, visits))
         });
     }
@@ -3766,6 +3788,7 @@ impl App {
 
     /// Match the child windows (address box, web page) with the state.
     fn sync(&mut self) {
+        self.sync_picks();
         self.apply_fullscreen();
         FULL.set(self.user_full);
         self.fit_meters();
@@ -4067,7 +4090,8 @@ impl App {
             if from == to || !ok {
                 return false;
             }
-            let n = store::shift_mark(&mut self.marks, from, to, whole);
+            let dir = if row { self.open_dir().to_string() } else { String::new() };
+            let n = store::shift_mark(&mut self.marks, from, to, whole, &dir);
             self.pressed = Some(match p {
                 Hit::Mark(_) => Hit::Mark(n),
                 Hit::Folder(_) => Hit::Folder(n),
@@ -4163,10 +4187,10 @@ impl App {
                 self.modals.push(Modal::TabMenu(id, m));
             }
             (2, Some(Hit::Mark(i))) => self.modals.push(Modal::MarkMenu(i)),
-            (2, Some(Hit::Folder(i))) => self.modals.push(Modal::FolderMenu(i)),
-            (2, Some(Hit::Row(i) | Hit::RowDel(i))) if self.cur().page == Page::Bookmarks => match self.mark_rows().get(i) {
+            (2, Some(Hit::Folder(i))) => self.modals.push(Modal::FolderMenu(self.dir_of(i, ""))),
+            (2, Some(Hit::Row(i) | Hit::RowDel(i) | Hit::RowPick(i))) if self.cur().page == Page::Bookmarks => match self.mark_rows().get(i) {
                 Some(Entry::Mark(i)) => self.modals.push(Modal::MarkMenu(*i)),
-                Some(Entry::Folder(i, _)) => self.modals.push(Modal::FolderMenu(*i)),
+                Some(Entry::Folder(i, _)) => self.modals.push(Modal::FolderMenu(self.dir_of(*i, self.open_dir()))),
                 _ => {}
             },
             (2, Some(Hit::Row(_))) if self.cur().page == Page::Store => {}
@@ -4237,6 +4261,8 @@ impl App {
             Hit::Menu => self.modals.push(Modal::MainMenu),
             Hit::ClearHistory => self.modals.push(Modal::ConfirmClearHistory),
             Hit::AddMark => self.open_add_mark(),
+            Hit::Pick(what) => self.picks_go(what),
+            Hit::RowPick(i) => self.pick_mark(i),
             Hit::Group(g) => self.handle(Ev::Collapse(g)),
             Hit::Close => self.command(Cmd::Quit),
             Hit::Max if self.user_full => self.set_full(false),
@@ -4289,7 +4315,7 @@ impl App {
                 }
                 Page::Bookmarks => match self.mark_rows().get(i) {
                     Some(Entry::Mark(i)) => self.handle(Ev::DelBookmark(*i)),
-                    Some(Entry::Folder(i, _)) => self.handle(Ev::FolderAsk(self.marks[*i].folder.clone())),
+                    Some(Entry::Folder(i, _)) => self.handle(Ev::FolderAsk(self.dir_of(*i, self.open_dir()))),
                     _ => {}
                 },
                 _ => {}
@@ -4310,8 +4336,8 @@ impl App {
             }
         }
         if let (true, Some(p @ (Hit::Group(_) | Hit::Mark(_) | Hit::Folder(_) | Hit::Row(_)))) = (left, self.pressed) {
-            // Search results are not in their real order.
-            let found = matches!(p, Hit::Row(_)) && !self.seek.trim().is_empty();
+            // Search results are not in their real order, and a click that picks a bookmark must not move it.
+            let found = matches!(p, Hit::Row(_)) && (!self.seek.trim().is_empty() || self.picks.is_some());
             if !found && self.drag(p, x, y) {
                 return true;
             }
@@ -4327,9 +4353,18 @@ impl App {
 
     // ---- list pages ----
 
-    /// The open folder, or empty when nothing is left in it.
+    /// The open folder, or the one around it when nothing is left in it.
     pub(super) fn open_dir(&self) -> &str {
-        if self.marks.iter().any(|m| m.folder == self.mark_dir) { &self.mark_dir } else { "" }
+        let mut dir = self.mark_dir.as_str();
+        while !self.marks.iter().any(|m| inside(&m.folder, dir)) && !dir.is_empty() {
+            dir = above(dir);
+        }
+        dir
+    }
+
+    /// The folder that stands for bookmark `i` in folder `dir`.
+    pub(super) fn dir_of(&self, i: usize, dir: &str) -> String {
+        self.marks.get(i).map(|m| step(&m.folder, dir).to_string()).unwrap_or_default()
     }
 
     pub(super) fn mark_rows(&self) -> Vec<Entry> {
@@ -4381,8 +4416,11 @@ impl App {
                 (v.title.clone(), v.url.clone(), when(v.time), true)
             }
             Page::Bookmarks => match marks[i] {
-                Entry::Up => (tr("Semua bookmark").into(), String::new(), String::new(), false),
-                Entry::Folder(i, n) => (self.marks[i].folder.clone(), String::new(), trf("{} bookmark", &[&n]), true),
+                Entry::Up => {
+                    let up = leaf(above(self.open_dir()));
+                    (if up.is_empty() { tr("Semua bookmark") } else { up }.into(), String::new(), String::new(), false)
+                }
+                Entry::Folder(i, n) => (leaf(&self.dir_of(i, self.open_dir())).into(), String::new(), trf("{} bookmark", &[&n]), true),
                 Entry::Mark(i) => {
                     // Results come from every folder, so each one tells where it is.
                     let place = if self.seek.trim().is_empty() { String::new() } else { self.marks[i].folder.clone() };
@@ -4403,12 +4441,13 @@ impl App {
             }
             Page::Bookmarks => {
                 match self.mark_rows().get(i) {
+                    Some(Entry::Mark(_)) if self.picks.is_some() => self.pick_mark(i),
                     Some(Entry::Mark(i)) => {
                         let u = self.marks[*i].url.clone();
                         self.open_new(&u);
                     }
-                    Some(Entry::Folder(i, _)) => self.handle(Ev::MarkDir(self.marks[*i].folder.clone())),
-                    Some(Entry::Up) => self.handle(Ev::MarkDir(String::new())),
+                    Some(Entry::Folder(i, _)) => self.handle(Ev::MarkDir(self.dir_of(*i, self.open_dir()))),
+                    Some(Entry::Up) => self.handle(Ev::MarkDir(above(self.open_dir()).into())),
                     None => {}
                 }
             }
@@ -4534,7 +4573,7 @@ fn run_modal(m: Modal) {
         }
         Modal::ImportFile => {
             if let Some(p) = crate::pick_marks(MAIN.get()) {
-                dispatch(Ev::Import(p));
+                dispatch(Ev::Import(String::new(), p));
             }
         }
         Modal::ImportPass => {
