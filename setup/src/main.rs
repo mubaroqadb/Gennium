@@ -254,7 +254,7 @@ impl Setup {
             let life = (t * (0.08 + r(1) * 0.14) + r(2)).fract();
             let x = w as f32 * r(3) + (t * (0.6 + r(4)) + r(5) * 6.3).sin() * s(22) as f32;
             let d = s(2) + (r(6) * s(4) as f32) as i32;
-            let a = ((life * 3.14).sin() * 200.0) as u32;
+            let a = ((life * std::f32::consts::PI).sin() * 200.0) as u32;
             c.round(&rect(x as i32, (h as f32 * (1.05 - life * 1.1)) as i32, d, d), d / 2, a << 24 | mix(TEAL, MIST, r(7)));
         }
 
@@ -617,9 +617,7 @@ mod tests {
         for (name, page, part) in [("siap", Page::Ready, 0.0), ("bahasa", Page::Ready, 0.0), ("kerja", Page::Working, 0.6), ("selesai", Page::Done, 1.0)] {
             (s.page, s.shown, s.choosing) = (page, part, name == "bahasa");
             let heat = 0.15 + 0.85 * part;
-            for i in 0..LEVELS {
-                s.sky[i] = Some(Surface::from_pixels(screen, &planet::render(heat, W as usize, H as usize), W, H));
-            }
+            s.sky.fill_with(|| Some(Surface::from_pixels(screen, &planet::render(heat, W as usize, H as usize), W, H)));
             let to_ = Surface::new(screen, W, H);
             s.paint(to_.dc);
             let mut b = b"BM".to_vec();

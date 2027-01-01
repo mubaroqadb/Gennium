@@ -160,7 +160,7 @@ impl App {
         // The languages take as many lines as they need, and everything above moves up for them.
         let n = crate::lang::ORDER.map(|i| crate::lang::LANGS[i].0);
         let wide = |part: &[&str]| part.iter().map(|l| c.text_width(l, &self.fonts.semi) + s(26)).sum::<i32>() + s(8);
-        let mut lines = vec![0..0];
+        let mut lines: Vec<_> = std::iter::once(0..0).collect();
         for i in 0..n.len() {
             let from = lines.last().unwrap().start;
             if i > from && wide(&n[from..=i]) > (w - s(60)).min(s(700)) {

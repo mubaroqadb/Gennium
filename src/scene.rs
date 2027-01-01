@@ -120,7 +120,7 @@ fn batik(x: f32, y: f32, ar: f32) -> Rgb {
     let petals = mix(hex(DYES[4]), hex(DYES[5]), 0.10 + 0.90 * light);
     let mut c = cloth;
     // four oval petals along the diagonals
-    let (a, b) = ((fx + fy) * 0.7071, (fx - fy) * 0.7071);
+    let (a, b) = ((fx + fy) * std::f32::consts::FRAC_1_SQRT_2, (fx - fy) * std::f32::consts::FRAC_1_SQRT_2);
     let petal = |along: f32, across: f32| ((along.abs() - 0.36) / 0.29).powi(2) + (across / 0.165).powi(2);
     let p = petal(a, b).min(petal(b, a)).sqrt();
     c = mix(c, petals, smooth(1.0, 0.94, p) * 0.55);
@@ -236,13 +236,13 @@ mod tests {
 
     #[test]
     fn semua_adegan_bisa_dilukis() {
-        for i in 0..NAMES.len() {
+        for (i, name) in NAMES.iter().enumerate() {
             for (w, h) in [(1, 1), (64, 40), (7, 300)] {
                 let p = render(i, w, h);
                 assert_eq!(p.len(), w * h);
             }
             let p = render(i, 160, 90);
-            assert!(p.iter().any(|c| *c != p[0]), "{} polos", NAMES[i]);
+            assert!(p.iter().any(|c| *c != p[0]), "{name} polos");
         }
         assert!(render(0, 0, 0).is_empty());
     }

@@ -254,7 +254,7 @@ impl App {
     /// announces a new download every time; the one before is never heard of again. The name of the file may change.
     #[cfg(windows)]
     pub(super) fn dl_again(&self, op: &engine::DlOp) -> Option<usize> {
-        let url = Some(engine::dl_url(op)).filter(|_| engine::dl_retry(op))?;
+        let url = engine::dl_retry(op).then(|| engine::dl_url(op))?;
         let open = |d: &Dl| d.state != State::Done && d.why != "Dibatalkan";
         self.dls.iter().position(|d| open(d) && d.op.as_ref().is_some_and(|o| engine::dl_url(o) == url))
     }

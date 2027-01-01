@@ -1,6 +1,7 @@
 name: Check
 
-# Runs the tests on every system for each change, so that every commit and pull request shows whether they pass.
+# Runs the tests on every system for each change, so that every commit and pull request shows whether they pass. Code that
+# the compiler or Clippy warns about does not pass either.
 # The files of a release come from build.yml.
 
 on:
@@ -15,12 +16,19 @@ concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# One version, so that a new one does not turn code down that nobody has touched. Raise it together with the one in
+# build.yml.
+env:
+  RUST: 1.100.1
+
 jobs:
   windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - run: rustup default stable
+      - run: |
+          rustup default $env:RUST
+          rustup component add clippy
       - run: cargo test --locked -p gennium
       - name: The installer, with any file in place of the program
         shell: bash
@@ -28,6 +36,7 @@ jobs:
           mkdir -p dist
           echo stand-in > dist/Gennium.exe
           cargo test --locked -p gennium-setup
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
   macos:
     runs-on: macos-15-intel
@@ -35,8 +44,12 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: '15.4'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - run: rustup default stable
+      - run: |
+          rustup default $RUST
+          rustup component add clippy
       - run: cargo test --locked --workspace
+        working-directory: mac
+      - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
         working-directory: mac
 
   linux:
@@ -45,11 +58,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install Rust and the libraries
         run: |
-          rustup default stable
+          rustup default $RUST
+          rustup component add clippy
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential pkg-config glib-networking \
             libgtk-4-dev libwebkitgtk-6.0-dev libsoup-3.0-dev libgnutls28-dev libsqlite3-dev libarchive-tools
       - run: cargo test --locked --workspace
+        working-directory: linux
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
         working-directory: linux
       - name: The entries of the extension store
         run: python3 tools/shop.py check

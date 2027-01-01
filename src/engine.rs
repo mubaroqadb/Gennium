@@ -435,9 +435,9 @@ unsafe fn page_items(all: &ICoreWebView2ContextMenuItemCollection) -> Res<Vec<Pa
         it.CommandId(&mut id)?;
         let bar = kind == COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR;
         out.push(PageItem {
-            name: read(|p| it.Name(p)).into(),
+            name: read(|p| it.Name(p)),
             // `&` marks the letter to press and is not shown.
-            label: if bar { String::new() } else { String::from(read(|p| it.Label(p))).replace("&&", "\0").replace('&', "").replace('\0', "&") },
+            label: if bar { String::new() } else { read(|p| it.Label(p)).replace("&&", "\0").replace('&', "").replace('\0', "&") },
             id,
             live: flag(|p| it.IsEnabled(p)),
             on: flag(|p| it.IsChecked(p)),
@@ -846,7 +846,7 @@ impl View {
                     }
                     if id != POP_ID {
                         let ask = NoteAsk { hold: a.GetDeferral()?, args: a.clone() };
-                        post(Ev::NoteAsk(id, ask, read(|p| a.Uri(p)).into(), flag(|p| a.IsUserInitiated(p))));
+                        post(Ev::NoteAsk(id, ask, read(|p| a.Uri(p)), flag(|p| a.IsUserInitiated(p))));
                     }
                     Ok(())
                 })),
@@ -867,7 +867,7 @@ impl View {
                             })),
                             &mut 0,
                         )?;
-                        let text = |f: &dyn Fn(*mut PWSTR) -> windows::core::Result<()>| String::from(read(f));
+                        let text = |f: &dyn Fn(*mut PWSTR) -> windows::core::Result<()>| read(f);
                         let m = crate::note::Message {
                             origin: crate::note::origin(&text(&|p| a.SenderOrigin(p))).unwrap_or_default().into(),
                             title: text(&|p| n.Title(p)),
@@ -970,7 +970,7 @@ impl View {
                         }
                     }
                     let back = id != POP_ID && behind.get().is_some_and(|t| t.elapsed().as_secs() < 5);
-                    post(if back { Ev::OpenBack(id, u.into()) } else { Ev::OpenTab(id, u) });
+                    post(if back { Ev::OpenBack(id, u) } else { Ev::OpenTab(id, u) });
                     Ok(())
                 })),
                 t,
@@ -980,8 +980,8 @@ impl View {
                     &ContextMenuRequestedEventHandler::create(Box::new(move |_, a| {
                         let Some(a) = a else { return Ok(()) };
                         let (on, items) = (a.ContextMenuTarget()?, page_items(&a.MenuItems()?)?);
-                        let text: String = if flag(|p| on.HasSelection(p)) { read(|p| on.SelectionText(p)).into() } else { String::new() };
-                        let link: String = if flag(|p| on.HasLinkUri(p)) { read(|p| on.LinkUri(p)).into() } else { String::new() };
+                        let text: String = if flag(|p| on.HasSelection(p)) { read(|p| on.SelectionText(p)) } else { String::new() };
+                        let link: String = if flag(|p| on.HasLinkUri(p)) { read(|p| on.LinkUri(p)) } else { String::new() };
                         let mut at = windows::Win32::Foundation::POINT::default();
                         a.Location(&mut at)?;
                         // Gennium draws the menu itself; the engine waits for the answer.
@@ -1029,7 +1029,7 @@ impl View {
                         let op = a.DownloadOperation()?;
                         // Extension packages (.crx) are not downloaded as files (which often fails): they are
                         // installed directly.
-                        let path: String = read(|p| a.ResultFilePath(p)).into();
+                        let path: String = read(|p| a.ResultFilePath(p));
                         if let Some(cid) = crate::crx::download_id(&dl_url(&op), &path) {
                             a.SetCancel(true)?;
                             post(Ev::InstallCrx(cid));
@@ -1878,7 +1878,7 @@ impl View {
                 &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |w, a| {
                     let (Some(w), Some(a)) = (w, a) else { return Ok(()) };
                     let v: serde_json::Value = serde_json::from_str(&read(|p| a.ParameterObjectAsJson(p))).unwrap_or_default();
-                    let session: String = read(|p| a.cast::<ICoreWebView2DevToolsProtocolEventReceivedEventArgs2>().and_then(|a| a.SessionId(p))).into();
+                    let session: String = read(|p| a.cast::<ICoreWebView2DevToolsProtocolEventReceivedEventArgs2>().and_then(|a| a.SessionId(p)));
                     let (Some(origin), true) = (live.borrow().get(&session).cloned(), v["name"] == TELL) else { return Ok(()) };
                     let m: serde_json::Value = serde_json::from_str(v["payload"].as_str().unwrap_or_default()).unwrap_or_default();
                     let text = |k: &str| m[k].as_str().unwrap_or_default().to_string();

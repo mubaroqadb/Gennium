@@ -60,7 +60,7 @@ fn star(x: f32, y: f32, r: f32) -> Vec<Point> {
 
 fn shape(kind: &str, n: &[f32], out: &mut Vec<Vec<Point>>) -> Option<()> {
     let line: Vec<Point> = match (kind, n) {
-        ("P" | "Z", _) if n.len() >= 4 && n.len() % 2 == 0 => {
+        ("P" | "Z", _) if n.len() >= 4 && n.len().is_multiple_of(2) => {
             let mut p: Vec<Point> = n.chunks(2).map(|p| (p[0], p[1])).collect();
             if kind == "Z" {
                 p.push(p[0]);

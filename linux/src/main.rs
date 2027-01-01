@@ -466,6 +466,9 @@ pub fn system_dark() -> bool {
 }
 
 /// Match the window with the theme. The colors of the text boxes were set just before this is called.
+///
+/// # Safety
+/// Nothing to take care of here. The code that all systems share calls it as on Windows, where it is unsafe.
 pub unsafe fn frame_mode(_h: HWND, dark: bool, bar: u32) {
     host::frame_look(dark, bar);
     let c = app::EDIT_COLORS.get().0 .0;

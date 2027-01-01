@@ -92,7 +92,7 @@ fn weaken(p: &[u8]) -> u32 {
 
 fn picture(i: &image::RgbaImage) -> Option<ImageSurface> {
     let s = canvas(i.width() as i32, i.height() as i32, Format::ARgb32);
-    pixels(&s, |to| to.iter_mut().zip(i.as_raw().chunks_exact(4)).for_each(|(t, p)| *t = weaken(p)))?;
+    pixels(&s, |to| to.iter_mut().zip(i.as_raw().as_chunks::<4>().0).for_each(|(t, p)| *t = weaken(p)))?;
     Some(s)
 }
 
@@ -137,7 +137,7 @@ pub fn shrink(raw: &[u8], side: u32) -> Option<Small> {
     }
     let (w, h) = if big > side { ((i.width() * side / big).max(1), (i.height() * side / big).max(1)) } else { (i.width(), i.height()) };
     let i = if big > side { image::imageops::thumbnail(&i, w, h) } else { i };
-    Some(Small { w, h, px: i.as_raw().chunks_exact(4).flat_map(|p| weaken(p).to_le_bytes()).collect() })
+    Some(Small { w, h, px: i.as_raw().as_chunks::<4>().0.iter().flat_map(|p| weaken(p).to_le_bytes()).collect() })
 }
 
 /// The file for a small picture.
@@ -146,11 +146,11 @@ pub fn png(s: &Small) -> Option<Vec<u8>> {
         return None;
     }
     // Back to full colors.
-    let strong = |p: &[u8]| {
+    let strong = |p: &[u8; 4]| {
         let f = |v: u8| if p[3] == 0 { 0 } else { (v as u32 * 255 / p[3] as u32).min(255) as u8 };
         [f(p[2]), f(p[1]), f(p[0]), p[3]]
     };
-    let i = image::RgbaImage::from_raw(s.w, s.h, s.px.chunks_exact(4).flat_map(strong).collect())?;
+    let i = image::RgbaImage::from_raw(s.w, s.h, s.px.as_chunks::<4>().0.iter().flat_map(strong).collect())?;
     let mut out = std::io::Cursor::new(Vec::new());
     i.write_to(&mut out, image::ImageFormat::Png).ok()?;
     Some(out.into_inner())

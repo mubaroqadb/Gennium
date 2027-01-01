@@ -19,3 +19,7 @@ objc2-app-kit = "0.3"
 objc2-core-foundation = "0.3"
 objc2-core-graphics = "0.3"
 objc2-foundation = "0.3"
+
+[lints.clippy]
+# The code that all systems share also has to fit the library of Windows, which wants these borrows.
+needless_borrows_for_generic_args = "allow"

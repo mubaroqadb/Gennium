@@ -233,16 +233,6 @@ fn reading(s: &str) -> DRAW_TEXT_FORMAT {
     if starts_right(s) || rtl() && s.chars().any(right_letter) { DT_RTLREADING } else { DT_LEFT }
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn arah_teks() {
-        let f = super::starts_right;
-        assert!(f("مرحبا!") && f("(12) مرحبا Gennium") && f("שלום"));
-        assert!(!f("Gennium مرحبا") && !f("https://ar.wikipedia.org/wiki/مصر") && !f("123 !") && !f(""));
-    }
-}
-
 pub struct Canvas {
     dc: HDC,
     g: *mut GpGraphics,
@@ -541,5 +531,15 @@ impl Canvas {
 impl Drop for Canvas {
     fn drop(&mut self) {
         unsafe { GdipDeleteGraphics(self.g) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn arah_teks() {
+        let f = super::starts_right;
+        assert!(f("مرحبا!") && f("(12) مرحبا Gennium") && f("שלום"));
+        assert!(!f("Gennium مرحبا") && !f("https://ar.wikipedia.org/wiki/مصر") && !f("123 !") && !f(""));
     }
 }

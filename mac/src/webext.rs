@@ -20,6 +20,8 @@ use windows::Win32::Foundation::{HWND, RECT};
 type Tab = ProtocolObject<dyn WKWebExtensionTab>;
 type Window = ProtocolObject<dyn WKWebExtensionWindow>;
 type Done = DynBlock<dyn Fn(*mut NSError)>;
+/// What an extension that asked for a new tab wants to be told.
+type Opened = RcBlock<dyn Fn(*mut Tab, *mut NSError)>;
 
 struct State {
     ctrl: Retained<WKWebExtensionController>,
@@ -33,7 +35,7 @@ struct State {
     tabs: RefCell<Vec<Retained<One>>>,
     active: Cell<u64>,
     /// Extensions that asked for a new tab and wait to hear which one it became.
-    asked: RefCell<Vec<RcBlock<dyn Fn(*mut Tab, *mut NSError)>>>,
+    asked: RefCell<Vec<Opened>>,
     /// Pages of extensions that were opened before their extension was there.
     waiting: RefCell<Vec<(String, Weak<Inner>, String)>>,
     /// Pages an extension offers to websites: files, and the sites they are for.

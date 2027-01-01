@@ -86,13 +86,11 @@ mod tests {
             assert!(unpack(bad, &dir).is_none());
         }
         // A name that leaves the folder.
-        let mut raw = Vec::new();
-        for (name, start) in [(&b"../jahat"[..], 0u32)] {
-            raw.extend([&b"PK\x03\x04"[..], &[0; 22], &(name.len() as u16).to_le_bytes(), &[0; 2], name, b"x"].concat());
-            let list = raw.len() as u32;
-            raw.extend([&b"PK\x01\x02"[..], &[0; 6], &[0; 2], &[0; 8], &1u32.to_le_bytes(), &1u32.to_le_bytes(), &(name.len() as u16).to_le_bytes(), &[0; 12], &start.to_le_bytes(), name].concat());
-            raw.extend([&b"PK\x05\x06"[..], &[0; 4], &1u16.to_le_bytes(), &1u16.to_le_bytes(), &[0; 4], &list.to_le_bytes(), &[0; 2]].concat());
-        }
+        let (mut raw, name) = (Vec::new(), &b"../jahat"[..]);
+        raw.extend([&b"PK\x03\x04"[..], &[0; 22], &(name.len() as u16).to_le_bytes(), &[0; 2], name, b"x"].concat());
+        let list = raw.len() as u32;
+        raw.extend([&b"PK\x01\x02"[..], &[0; 6], &[0; 2], &[0; 8], &1u32.to_le_bytes(), &1u32.to_le_bytes(), &(name.len() as u16).to_le_bytes(), &[0; 12], &[0; 4], name].concat());
+        raw.extend([&b"PK\x05\x06"[..], &[0; 4], &1u16.to_le_bytes(), &1u16.to_le_bytes(), &[0; 4], &list.to_le_bytes(), &[0; 2]].concat());
         assert!(unpack(&raw, &dir).is_none() && !dir.join("../jahat").exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }

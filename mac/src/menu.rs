@@ -74,10 +74,10 @@ pub fn build() -> Retained<Hand> {
     // SAFETY: NSObject's initializer.
     let hand: Retained<Hand> = unsafe { msg_send![super(Hand::alloc(mtm()).set_ivars(())), init] };
     let bar = NSMenu::new(mtm());
-    for n in 0..BAR.len() {
+    for (n, name) in BAR.iter().enumerate() {
         let (i, m) = (NSMenuItem::new(mtm()), NSMenu::new(mtm()));
         m.setDelegate(Some(ProtocolObject::from_ref(&*hand)));
-        m.setTitle(&NSString::from_str(tr(BAR[n])));
+        m.setTitle(&NSString::from_str(tr(name)));
         i.setSubmenu(Some(&m));
         i.setTag(n as isize);
         bar.addItem(&i);

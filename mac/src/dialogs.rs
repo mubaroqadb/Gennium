@@ -73,7 +73,7 @@ pub fn pick_folder(_: HWND, title: &str) -> windows::core::Result<Option<PathBuf
 }
 
 /// macOS always asks before replacing a file, and its dialog never fails to open.
-pub fn save_file_as(_: HWND, start: &Path, _over: bool) -> Result<Option<PathBuf>, ()> {
+pub fn save_file_as(_: HWND, start: &Path, _over: bool) -> windows::core::Result<Option<PathBuf>> {
     Ok(save(tr("Simpan sebagai"), start))
 }
 

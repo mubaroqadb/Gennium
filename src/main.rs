@@ -146,6 +146,9 @@ pub fn system_dark() -> bool {
 }
 
 /// Match the window frame with the application theme (title color: Windows 11 only).
+///
+/// # Safety
+/// `hwnd` has to be a window of this program that is still there.
 pub unsafe fn frame_mode(hwnd: HWND, dark: bool, bar: u32) {
     let (on, cap) = (BOOL::from(dark), gfx::cr(bar));
     let _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &on as *const _ as *const _, 4);
@@ -794,13 +797,13 @@ fn fit_path(p: &std::path::Path) -> Option<PathBuf> {
 
 /// Dialog for where to save a download, starting from a suggested path. `over`: ask before replacing a file.
 /// `Ok(None)`: the user canceled. `Err`: Windows could not open the dialog.
-pub fn save_file_as(owner: HWND, start: &std::path::Path, over: bool) -> Result<Option<PathBuf>, ()> {
+pub fn save_file_as(owner: HWND, start: &std::path::Path, over: bool) -> windows::core::Result<Option<PathBuf>> {
     let short = fit_path(start).unwrap_or_else(|| start.file_name().unwrap_or_default().into());
     // When the suggested folder is refused, try once more with only the name.
     save_dialog(owner, &short, over).or_else(|_| save_dialog(owner, std::path::Path::new(short.file_name().unwrap_or_default()), over))
 }
 
-fn save_dialog(owner: HWND, start: &std::path::Path, over: bool) -> Result<Option<PathBuf>, ()> {
+fn save_dialog(owner: HWND, start: &std::path::Path, over: bool) -> windows::core::Result<Option<PathBuf>> {
     use std::os::windows::ffi::OsStrExt;
     let mut buf = [0u16; 4096];
     for (d, c) in buf[..4095].iter_mut().zip(start.as_os_str().encode_wide()) {
@@ -823,9 +826,9 @@ fn save_dialog(owner: HWND, start: &std::path::Path, over: bool) -> Result<Optio
         ..Default::default()
     };
     if !unsafe { GetSaveFileNameW(&mut o) }.as_bool() {
-        return if unsafe { CommDlgExtendedError() }.0 == 0 { Ok(None) } else { Err(()) };
+        return if unsafe { CommDlgExtendedError() }.0 == 0 { Ok(None) } else { Err(E_FAIL.into()) };
     }
-    let n = buf.iter().position(|c| *c == 0).ok_or(())?;
+    let n = buf.iter().position(|c| *c == 0).ok_or(E_FAIL)?;
     Ok(Some(String::from_utf16_lossy(&buf[..n]).into()))
 }
 

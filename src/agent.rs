@@ -17,6 +17,9 @@ pub(super) enum Wish {
     Code(String),
 }
 
+/// Text, explanation, and the labels of the buttons, each with whether it is the main one.
+type Card = (String, String, Vec<(&'static str, bool)>);
+
 #[derive(Default)]
 pub(super) struct Agents {
     may: HashSet<(String, Wish)>,
@@ -150,8 +153,8 @@ impl App {
         (!who.is_empty() && self.agents.seen.get(who).is_some_and(|t| t.elapsed() < RESTING)).then_some(who)
     }
 
-    /// The question or notice below the toolbar: text, explanation, and the labels of its buttons.
-    pub(super) fn agent_card(&self) -> Option<(String, String, Vec<(&'static str, bool)>)> {
+    /// The question or notice below the toolbar.
+    pub(super) fn agent_card(&self) -> Option<Card> {
         if let Some((who, w)) = &self.agents.ask {
             let (text, sub) = match w {
                 Wish::Site(h) => (trf("{} ingin bekerja di {}", &[who, h]), tr("Agen membaca dan mengeklik di sana dengan akunmu, sampai Gennium ditutup")),

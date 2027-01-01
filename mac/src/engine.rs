@@ -558,7 +558,7 @@ define_class!(
             match e.buttonNumber() {
                 3 => post(Ev::Cmd(Cmd::Back)),
                 4 => post(Ev::Cmd(Cmd::Forward)),
-                _ => _ = { let _: () = unsafe { msg_send![super(self), otherMouseUp: e] }; },
+                _ => unsafe { msg_send![super(self), otherMouseUp: e] },
             }
         }
     }

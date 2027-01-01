@@ -159,7 +159,7 @@ pub fn show(_hwnd: HWND, dir: &Path, m: Message, host: &str, icon: Option<&Path>
                 options: std::ptr::null::<AnyObject>(), error: std::ptr::null_mut::<*mut NSError>()
             ];
             match a {
-                Some(a) => _ = { let _: () = msg_send![&*t, setAttachments: &*NSArray::from_retained_slice(&[a])]; },
+                Some(a) => msg_send![&*t, setAttachments: &*NSArray::from_retained_slice(&[a])],
                 None => _ = std::fs::remove_file(&copy),
             }
         }

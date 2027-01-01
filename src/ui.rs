@@ -148,7 +148,6 @@ pub(super) const LINE_ROW: i32 = 34;
 pub(super) const TWO_ROW: i32 = 46;
 /// Height of buttons and choices in such rows.
 pub(super) const KNOB: i32 = 30;
-/// Height of a suggestion below the address box.
 
 /// Height of a row in a menu, of a line between rows, and the room above and below all of them.
 const ROW: i32 = 28;
@@ -213,6 +212,7 @@ pub struct Item {
     ev: Option<Ev>,
 }
 
+#[allow(clippy::large_enum_variant)] // there is one at a time
 enum Kind {
     Menu(Vec<Item>),
     /// Text, label of the main button, action, and whether there is a Cancel button.
@@ -432,10 +432,11 @@ impl App {
         let now = (same(self.memory_label()), same(self.carbon_label()), self.dpi, self.set.scale);
         if self.meters.0 != now {
             let dc = unsafe { GetDC(Some(self.hwnd)) };
-            let c = Canvas::measure(dc);
-            let wide = |t: &str| self.s(42) + c.text_width(t, &self.fonts.small);
-            let sizes = (wide(&now.0), wide(&now.1));
-            drop(c);
+            let sizes = {
+                let c = Canvas::measure(dc);
+                let wide = |t: &str| self.s(42) + c.text_width(t, &self.fonts.small);
+                (wide(&now.0), wide(&now.1))
+            };
             unsafe { ReleaseDC(Some(self.hwnd), dc) };
             self.meters = (now, sizes);
         }
@@ -660,9 +661,14 @@ impl App {
         r.left
     }
 
-    /// A ring around the button of a dialog that the Enter key presses.
-    fn chosen(&self, c: &Canvas, r: &RECT) {
-        c.ring(&inset(r, -self.s(4)), self.s(12), self.s(2), op(self.ac()));
+    /// A button of a dialog, with a ring around it when the Enter key presses it.
+    fn dialog_button(&self, c: &Canvas, r: &RECT, text: &str, main: bool, chosen: bool) {
+        let k = self.col();
+        if chosen {
+            c.ring(&inset(r, -self.s(4)), self.s(12), self.s(2), op(self.ac()));
+        }
+        c.round(r, self.s(8), op(if main { self.ac() } else { k.hover }));
+        c.text(text, r, &self.fonts.semi, if main { self.on_grad() } else { k.text }, CENTER);
     }
 
     pub(super) fn card(&self, c: &Canvas, r: &RECT, g: f32) {
@@ -834,7 +840,7 @@ impl App {
                     self.paint_error(buf, t, u);
                 }
                 Page::Web => {
-                    let c = Canvas::new(&buf);
+                    let c = Canvas::new(buf);
                     let a = self.content;
                     c.fill(&a, self.col().page);
                     let (cx, cy, d) = (a.right / 2, (a.top + a.bottom) / 2, self.s(76));
@@ -938,7 +944,7 @@ impl App {
     }
 
     fn paint_chrome(&mut self, buf: &Surface, w: i32) {
-        let c = Canvas::new(&buf);
+        let c = Canvas::new(buf);
         let k = self.col();
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
@@ -1395,10 +1401,11 @@ impl App {
         }
         if let Some(i) = key.strip_prefix("file:").and_then(|n| Image::from_file(&self.dir.join(n))) {
             let sf = Surface::new(dc, w, h);
-            let c = Canvas::hq(sf.dc);
-            c.cover(&i, w, h);
-            c.round(&rect(-9, -9, w + 18, h + 18), 1, 0x4d000000); // darken it so that text stays readable
-            drop(c);
+            {
+                let c = Canvas::hq(sf.dc);
+                c.cover(&i, w, h);
+                c.round(&rect(-9, -9, w + 18, h + 18), 1, 0x4d000000); // darken it so that text stays readable
+            }
             self.wall = Some((key, sf));
         } else if self.painting.is_none() {
             let n = key.strip_prefix("tema:").and_then(|n| n.parse::<usize>().ok()).unwrap_or(1);
@@ -1808,7 +1815,7 @@ impl App {
     }
 
     fn paint_settings(&mut self, buf: &Surface) {
-        let c = Canvas::new(&buf);
+        let c = Canvas::new(buf);
         let k = self.col();
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
@@ -2285,7 +2292,7 @@ impl App {
     // ---- history, bookmarks, memory ----
 
     fn paint_list(&mut self, buf: &Surface) {
-        let c = Canvas::new(&buf);
+        let c = Canvas::new(buf);
         let k = self.col();
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
@@ -3806,19 +3813,9 @@ impl App {
                 c.text(head, &rect(s(20), s(9), p.w - s(40), s(24)), &self.fonts.title, k.text, LEFT);
                 c.text(label, &rect(s(22), s(33), p.w - s(40), s(16)), &self.fonts.small, k.dim, LEFT);
                 self.paint_box(&c, p.w, s(50));
-                let b = self.ask_buttons(p);
-                for i in 0..2 {
-                    let on = p.sel == i as i32;
-                    if on {
-                        self.chosen(&c, &b[i]);
-                    }
-                    if i == 1 {
-                        c.round(&b[i], s(8), ga);
-                    } else {
-                        c.round(&b[i], s(8), op(k.hover));
-                    }
-                    c.text(if i == 1 { ok } else { tr("Batal") }, &b[i], &self.fonts.semi, if i == 1 { self.on_grad() } else { k.text }, CENTER);
-                }
+                let [no, yes] = self.ask_buttons(p);
+                self.dialog_button(&c, &no, tr("Batal"), false, p.sel == 0);
+                self.dialog_button(&c, &yes, ok, true, p.sel == 1);
             }
             Kind::AddMark { .. } => {
                 c.text(tr("Tambah bookmark"), &rect(s(20), s(9), p.w - s(40), s(24)), &self.fonts.title, k.text, LEFT);
@@ -3826,19 +3823,9 @@ impl App {
                 c.text(tr("Alamat"), &rect(s(22), s(103), p.w - s(40), s(16)), &self.fonts.small, k.dim, LEFT);
                 self.paint_box(&c, p.w, s(50));
                 self.paint_box(&c, p.w, s(120));
-                let b = self.ask_buttons(p);
-                for i in 0..2 {
-                    let on = p.sel == i as i32;
-                    if on {
-                        self.chosen(&c, &b[i]);
-                    }
-                    if i == 1 {
-                        c.round(&b[i], s(8), ga);
-                    } else {
-                        c.round(&b[i], s(8), op(k.hover));
-                    }
-                    c.text(tr(if i == 1 { "Simpan" } else { "Batal" }), &b[i], &self.fonts.semi, if i == 1 { self.on_grad() } else { k.text }, CENTER);
-                }
+                let [no, yes] = self.ask_buttons(p);
+                self.dialog_button(&c, &no, tr("Batal"), false, p.sel == 0);
+                self.dialog_button(&c, &yes, tr("Simpan"), true, p.sel == 1);
             }
             Kind::Keys { act, chord, note } => {
                 c.text(tr(keys::ACTS[*act].label), &rect(s(20), s(14), p.w - s(40), s(26)), &self.fonts.title, k.text, LEFT);
@@ -3859,15 +3846,7 @@ impl App {
                 let b = self.key_buttons(p);
                 let n = if *chord == keys::ACTS[*act].main { 2 } else { 3 };
                 for (i, r) in b.iter().enumerate().take(n) {
-                    if p.sel == i as i32 {
-                        self.chosen(&c, r);
-                    }
-                    if i == 1 {
-                        c.round(r, s(8), ga);
-                    } else {
-                        c.round(r, s(8), op(k.hover));
-                    }
-                    c.text(tr(["Batal", "Simpan", "Kembalikan bawaan"][i]), r, &self.fonts.semi, if i == 1 { self.on_grad() } else { k.text }, CENTER);
+                    self.dialog_button(&c, r, tr(["Batal", "Simpan", "Kembalikan bawaan"][i]), i == 1, p.sel == i as i32);
                 }
             }
             Kind::Card(card) => {
@@ -3884,42 +3863,17 @@ impl App {
                     c.text(word, &rect(s(22), y - s(1), s(FACT - 30), s(18)), &self.fonts.small, k.dim, LEFT);
                     c.para(text, &RECT { left: s(FACT), top: y, right: p.w - s(24), bottom: p.h }, &self.fonts.ui, ink);
                 }
-                for i in 0..2 {
-                    if p.sel == i as i32 {
-                        self.chosen(&c, &b[i]);
-                    }
-                    if i == 1 && !card.done {
-                        c.round(&b[i], s(8), ga);
-                    } else {
-                        c.round(&b[i], s(8), op(k.hover));
-                    }
-                    let (text, ink) = match i {
-                        0 => ("Batal", k.text),
-                        _ if card.done => ("Terpasang", k.text),
-                        _ => ("Pasang", self.on_grad()),
-                    };
-                    c.text(tr(text), &b[i], &self.fonts.semi, ink, CENTER);
-                }
+                self.dialog_button(&c, &b[0], tr("Batal"), false, p.sel == 0);
+                self.dialog_button(&c, &b[1], tr(if card.done { "Terpasang" } else { "Pasang" }), !card.done, p.sel == 1);
             }
             Kind::Ask(text, ok, ev, cancel) => {
                 self.chip(&c, s(22), s(24) + s(22), s(44), if ev.is_some() { "\u{E7BA}" } else { "\u{E946}" });
                 c.para(text, &RECT { left: s(84), top: s(30), right: p.w - s(24), bottom: p.h - s(66) }, &self.fonts.bold, k.text);
-                let b = self.ask_buttons(p);
-                for i in 0..2 {
-                    if i == 0 && !cancel {
-                        continue;
-                    }
-                    let on = p.sel == i as i32;
-                    if on {
-                        self.chosen(&c, &b[i]);
-                    }
-                    if i == 1 {
-                        c.round(&b[i], s(8), ga);
-                    } else {
-                        c.round(&b[i], s(8), op(k.hover));
-                    }
-                    c.text(tr(if i == 1 { ok } else { "Batal" }), &b[i], &self.fonts.semi, if i == 1 { self.on_grad() } else { k.text }, CENTER);
+                let [no, yes] = self.ask_buttons(p);
+                if *cancel {
+                    self.dialog_button(&c, &no, tr("Batal"), false, p.sel == 0);
                 }
+                self.dialog_button(&c, &yes, tr(ok), true, p.sel == 1);
             }
         }
         buf.copy_to(dc, 0, 0);

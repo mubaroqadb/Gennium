@@ -100,9 +100,13 @@ pub fn sources() -> Vec<(String, PathBuf)> {
     find_sources(&env("LOCALAPPDATA"), &env("APPDATA"))
 }
 
+/// Names and folders of other browsers.
+#[cfg(windows)]
+type Homes = Vec<(&'static str, PathBuf)>;
+
 /// Where browsers based on Chromium and on Firefox keep their profiles.
 #[cfg(windows)]
-fn browsers(local: &Path, roam: &Path) -> (Vec<(&'static str, PathBuf)>, Vec<(&'static str, PathBuf)>) {
+fn browsers(local: &Path, roam: &Path) -> (Homes, Homes) {
     let chromiums = vec![
         ("Chrome", local.join("Google\\Chrome\\User Data")),
         ("Edge", local.join("Microsoft\\Edge\\User Data")),

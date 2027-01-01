@@ -1113,7 +1113,7 @@ impl App {
     }
     /// In MB. Tabs in the background are let go above it.
     fn mem_limit(&self) -> u64 {
-        if self.set.mem_limit == 0 { 800 } else { self.set.mem_limit as u64 }
+        if self.set.mem_limit == 0 { 800 } else { self.set.mem_limit }
     }
     /// Memory use relative to the limit, 0 to 1.
     fn heat(&self) -> f32 {
@@ -2720,11 +2720,9 @@ impl App {
             Ev::UrlEnter if self.sugg_sel >= 0 && self.sugg.get(self.sugg_sel as usize).is_some_and(|f| !matches!(f.what, finder::What::Go(_))) => self.take(self.sugg_sel as usize),
             Ev::UrlEnter => {
                 let t = self.edit_text();
-                if !t.trim().is_empty() {
-                    if !self.typed_dns(&t) {
-                        let u = self.filled().unwrap_or_else(|| store::undecided(&t, store::resolve(&t, self.set.search_base())));
-                        self.navigate(&u);
-                    }
+                if !t.trim().is_empty() && !self.typed_dns(&t) {
+                    let u = self.filled().unwrap_or_else(|| store::undecided(&t, store::resolve(&t, self.set.search_base())));
+                    self.navigate(&u);
                 }
             }
             Ev::EditMenu => {

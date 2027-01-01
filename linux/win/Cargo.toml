@@ -11,3 +11,7 @@ name = "windows"
 [dependencies]
 gtk4 = { version = "0.11", features = ["v4_14"] }
 soup3 = "0.9"
+
+[lints.clippy]
+# The code that all systems share also has to fit the library of Windows, which wants these borrows.
+needless_borrows_for_generic_args = "allow"
