@@ -2409,6 +2409,9 @@ fn helpers() -> Vec<(i32, String)> {
 
 /// WebKit tells the process of a page at once; see `View::place`.
 pub fn trace(_env: Option<&Env>) {}
+pub fn changed() -> bool {
+    false
+}
 
 /// Memory of Gennium itself, and then of each process WebKit started for it.
 pub fn memory_report(env: Option<&Env>) -> Vec<Share> {

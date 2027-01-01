@@ -2128,7 +2128,7 @@ impl App {
         let mut paint = true;
         // These two only change what the cursor is on.
         let soft = matches!(ev, Ev::Anim | Ev::MouseMove(..));
-        let tick = matches!(ev, Ev::Tick);
+        let tick = matches!(ev, Ev::Tick | Ev::Traced);
         #[cfg(windows)]
         if matches!(ev, Ev::Loading(_) | Ev::Loaded(..) | Ev::ViewReady(..) | Ev::Cmd(_) | Ev::MouseDown(..)) {
             self.used = Some(Instant::now());
@@ -2456,7 +2456,7 @@ impl App {
                 }
             }
             Ev::Traced => {
-                paint = self.tabs[self.active].page == Page::Memory;
+                paint = self.weighs();
                 if paint {
                     self.mem = engine::memory_report(self.env.as_ref());
                 }
@@ -3512,16 +3512,23 @@ impl App {
         }
     }
 
+    /// The memory of every single tab is in sight: on its page, or on the rail.
+    fn weighs(&self) -> bool {
+        self.tabs[self.active].page == Page::Memory || self.rail_tells()
+    }
+
     /// Memory saver: put tabs to sleep that are neither visible nor audible.
     fn tick(&mut self) -> bool {
         dl::release_old();
         self.save_all();
         let mut changed = self.burn_out();
         if !self.minimized {
-            if self.tabs[self.active].page == Page::Memory {
+            self.mem = engine::memory_report(self.env.as_ref());
+            // Asking takes work, so on the rail only when a process is new or a tab has no number yet.
+            let unknown = || (0..self.tabs.len()).any(|i| self.tabs[i].page == Page::Web && self.tabs[i].view.is_some() && !self.tabs[i].sleeps() && self.weight(i) == 0);
+            if self.tabs[self.active].page == Page::Memory || self.rail_tells() && (engine::changed() || unknown()) {
                 engine::trace(self.env.as_ref());
             }
-            self.mem = engine::memory_report(self.env.as_ref());
             // Drawing takes memory itself, and 5 seconds later a part of it is still there. A change only counts when two
             // looks agree; otherwise one drawing of the meter is the reason for the next, as long as the window is open.
             let (total, (drawn, before)) = (self.mem_total(), self.meter_at);

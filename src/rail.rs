@@ -45,7 +45,7 @@ impl App {
     }
 
     /// Megabytes that one tab takes, or 0 when nobody can tell.
-    fn weight(&self, i: usize) -> u64 {
+    pub(super) fn weight(&self, i: usize) -> u64 {
         let t = &self.tabs[i];
         let place = if t.sleeps() || t.page != Page::Web { 0 } else { t.view.as_ref().map_or(0, |v| v.place()) };
         // One process can show several pages; they share it evenly.

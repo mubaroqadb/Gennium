@@ -1795,6 +1795,9 @@ fn helpers() -> Vec<(u32, String)> {
 }
 
 pub fn trace(_env: Option<&Env>) {}
+pub fn changed() -> bool {
+    false
+}
 
 /// Memory of Gennium itself, and then of each process WebKit started for it.
 pub fn memory_report(env: Option<&Env>) -> Vec<Share> {

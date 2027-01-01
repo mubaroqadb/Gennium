@@ -34,20 +34,32 @@ thread_local! {
     /// The data folder, where the extensions are.
     static DATA: std::cell::RefCell<PathBuf> = const { std::cell::RefCell::new(PathBuf::new()) };
     static DNS_ON: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
-    /// While the engine loads new lists of ads: the tabs whose first page waits for them.
-    static WAITING: std::cell::RefCell<Option<Vec<u64>>> = const { std::cell::RefCell::new(None) };
+    /// How many profiles are loading new lists of ads at the moment, and the tabs whose first page waits for them.
+    static WAITING: std::cell::RefCell<(usize, Vec<u64>)> = const { std::cell::RefCell::new((0, Vec::new())) };
     pub static BLOCK_COUNT: Cell<u64> = const { Cell::new(0) };
 }
 
 /// True when the first page of this tab has to wait for the lists of ads. `Ev::First` comes when they are loaded.
 fn waits(id: u64) -> bool {
-    WAITING.with(|w| w.borrow_mut().as_mut().map(|w| w.push(id)).is_some())
+    WAITING.with_borrow_mut(|(n, tabs)| {
+        if *n > 0 {
+            tabs.push(id);
+        }
+        *n > 0
+    })
+}
+
+/// Lists of ads are being loaded.
+fn lists_busy() -> bool {
+    WAITING.with_borrow(|w| w.0 > 0)
 }
 
 fn lists_ready() {
-    for id in WAITING.with(|w| w.take()).unwrap_or_default() {
-        post(Ev::First(id));
-    }
+    let tabs = WAITING.with_borrow_mut(|(n, tabs)| {
+        *n = n.saturating_sub(1);
+        if *n == 0 { std::mem::take(tabs) } else { Vec::new() }
+    });
+    tabs.into_iter().for_each(|id| post(Ev::First(id)));
 }
 
 pub fn set_translate_cfg(lang: &str, quick: bool) {
@@ -155,7 +167,7 @@ pub fn why_failed(code: i32) -> Option<(&'static str, &'static str)> {
 /// `grab`: id of the extension allowed to capture tab audio, or empty. The engine accepts only one.
 /// `lean`: do not store the web cache on disk. `soft`: draw without the graphics card.
 pub fn create_env(dir: &Path, dns: &str, grab: &str, lean: bool, soft: bool) -> Res<()> {
-    WAITING.set(None); // an engine that died does not answer any more
+    WAITING.take(); // an engine that died does not answer any more
     DATA.set(dir.into());
     crate::doh::choose(dns);
     if write_dns(&dir.join("mesin").join("EBWebView"), dns) {
@@ -1782,6 +1794,7 @@ impl View {
             }
         };
         let q = p.clone();
+        let busy = lists_busy();
         let load = move |list: Option<ICoreWebView2BrowserExtensionList>| {
             let Some(list) = list else { return Ok(false) };
             let mut n = 0;
@@ -1789,6 +1802,10 @@ impl View {
             let old = (0..n).filter_map(|i| unsafe { list.GetValueAtIndex(i) }.ok()).find(|e| read(|p| unsafe { e.Id(p) }) == crate::blocker::ID);
             if let Some(e) = old.filter(|_| !fresh) {
                 set(&e);
+                return Ok(false);
+            }
+            // Another tab is loading it already. Once more, and the pages that waited for the first time are aborted.
+            if !fresh && (busy || lists_busy()) {
                 return Ok(false);
             }
             let done = ProfileAddBrowserExtensionCompletedHandler::create(Box::new(move |_, e| {
@@ -1808,7 +1825,7 @@ impl View {
             r.map(|_| ())
         }));
         if unsafe { p.GetBrowserExtensions(&done) }.is_ok() && fresh {
-            WAITING.set(Some(Vec::new()));
+            WAITING.with_borrow_mut(|w| w.0 += 1);
         }
     }
     /// Reload an extension whose folder content was just replaced. `quiet`: only report failures.
@@ -2518,6 +2535,7 @@ const PERMITS: [COREWEBVIEW2_PERMISSION_KIND; 3] = [COREWEBVIEW2_PERMISSION_KIND
 thread_local! {
     /// The pages each process of the engine works for, as `trace` last heard.
     static WORKS: std::cell::RefCell<std::collections::HashMap<i32, Vec<u64>>> = Default::default();
+    static CHANGED: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Ask which process shows which page. Only the engine knows, and it answers later, with `Ev::Traced`.
@@ -2534,7 +2552,9 @@ pub fn trace(env: Option<&Env>) {
                 let mut pid = 0;
                 p.ProcessInfo()?.ProcessId(&mut pid)?;
                 let mut pages: Vec<u64> = Vec::new();
-                let at = p.AssociatedFrameInfos()?.GetIterator()?;
+                // The list has to outlive its iterator: version 158 of WebView2 reads from it without holding on to it.
+                let frames = p.AssociatedFrameInfos()?;
+                let at = frames.GetIterator()?;
                 while flag(|b| at.HasCurrent(b)) {
                     if let Some(f) = page_of(at.GetCurrent()?).filter(|f| !pages.contains(f)) {
                         pages.push(f);
@@ -2573,6 +2593,7 @@ pub fn memory_report(env: Option<&Env>) -> Vec<Share> {
     let Some(list) = env.and_then(|e| e.cast::<ICoreWebView2Environment8>().ok()).and_then(|e| unsafe { e.GetProcessInfos().ok() }) else { return out };
     let mut n = 0;
     let _ = unsafe { list.Count(&mut n) };
+    let mut pids = Vec::new();
     for i in 0..n {
         let Ok(p) = (unsafe { list.GetValueAtIndex(i) }) else { continue };
         let mut pid = 0;
@@ -2580,13 +2601,34 @@ pub fn memory_report(env: Option<&Env>) -> Vec<Share> {
         if let Some((bytes, reserved)) = private_bytes(pid as u32) {
             out.push(Share { bytes, reserved, pages: WORKS.with_borrow(|w| w.get(&pid).cloned().unwrap_or_default()) });
         }
+        pids.push(pid);
     }
+    CHANGED.set(WORKS.with_borrow(|w| w.len() != pids.len() || !pids.iter().all(|p| w.contains_key(p))));
     out
+}
+
+/// Processes have come or gone since `trace` last asked what they do.
+pub fn changed() -> bool {
+    CHANGED.get()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every tab waits until the last profile has its lists, and none is forgotten.
+    #[test]
+    fn first_pages_wait_together() {
+        assert!(!waits(1) && !lists_busy());
+        WAITING.with_borrow_mut(|w| w.0 += 2);
+        assert!(waits(1) && waits(2) && lists_busy());
+        lists_ready();
+        assert!(lists_busy() && WAITING.with_borrow(|w| w.1 == [1, 2]));
+        lists_ready();
+        assert!(!lists_busy() && WAITING.with_borrow(|w| w.1.is_empty()));
+        lists_ready();
+        assert!(!waits(3) && !lists_busy());
+    }
 
     #[test]
     fn a_container_leaves_nothing() {

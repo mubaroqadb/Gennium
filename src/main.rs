@@ -216,8 +216,10 @@ unsafe fn open(dir: PathBuf, private: bool, url: Option<String>, tag: &HSTRING) 
     if !private {
         let _ = SetPropW(hwnd, tag, Some(HANDLE(1 as _)));
     }
+    // Windows lets its edit controls draw a little beyond their own edge. Clipped, the box leaves the hint beside it alone.
+    let clipped = WS_CLIPSIBLINGS | WS_CLIPCHILDREN;
     let edit = CreateWindowExW(
-        WINDOW_EX_STYLE(0), w!("EDIT"), None, WS_CHILD | WS_VISIBLE | WINDOW_STYLE(ES_AUTOHSCROLL as u32),
+        WINDOW_EX_STYLE(0), w!("EDIT"), None, WS_CHILD | WS_VISIBLE | clipped | WINDOW_STYLE(ES_AUTOHSCROLL as u32),
         0, 0, 10, 10, Some(hwnd), Some(HMENU(1 as _)), Some(inst), None,
     )?;
     let popup = CreateWindowExW(
