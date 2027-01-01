@@ -93,6 +93,8 @@ Renew the lists of the ad blocker first: `python3 tools/filters.py easylist.txt 
 
 A release only has files that the workflow [Build](.github/workflows/build.yml) made and attested, for every system, so that everybody can check which source code a download comes from. The only others are the signatures described below; nothing that was built on a computer of our own goes in.
 
+For Windows, the same source gives the same `Gennium.exe` and `Gennium-Setup.exe`, to the last byte: run `.\build.ps1` on the commit of a release with the version of Rust in [build.yml](.github/workflows/build.yml), and compare. The installers hold that same `Gennium.exe`; only the number that Windows Installer wants for every new package differs.
+
 Make a new catalog of the store as well, with `python3 tools/shop.py build`: it is valid for 90 days, and the one in `assets/shop/` comes with Gennium. `publish` brings it to those who have an older version.
 
 Gennium only offers a new version when its file is signed. `tools/sign.sh VERSION FILE` makes `FILE.sig` for `Gennium.msi`, `Gennium-32bit.msi`, `Gennium-Setup.exe`, `Gennium.dmg`, `Gennium.deb`, `Gennium-arm64.deb`, and the two archives for Linux; the signatures are uploaded with the release, and the installers in one line check them as well. It refuses a file without the attestation of that workflow, so sign what was downloaded from GitHub. The key is in the Keychain of the one who publishes and nowhere else, `KEY` in `src/update.rs` is its public half.

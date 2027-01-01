@@ -15,6 +15,10 @@ permissions:
   id-token: write
   attestations: write
 
+# Another version gives other files; see CONTRIBUTING.md. Raise it together with the one in check.yml.
+env:
+  RUST: 1.100.1
+
 jobs:
   build:
     runs-on: windows-latest
@@ -24,7 +28,7 @@ jobs:
       - name: Install Rust and WiX
         shell: pwsh
         run: |
-          rustup default stable
+          rustup default $env:RUST
           rustup target add i686-pc-windows-msvc
           dotnet tool install --global wix --version 5.0.2
 
@@ -64,7 +68,7 @@ jobs:
 
       - name: Install Rust
         run: |
-          rustup default stable
+          rustup default $RUST
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
       - name: Test and build
@@ -102,7 +106,7 @@ jobs:
 
       - name: Install Rust and the libraries
         run: |
-          rustup default stable
+          rustup default $RUST
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential pkg-config glib-networking \
             libgtk-4-dev libwebkitgtk-6.0-dev libsoup-3.0-dev libgnutls28-dev libsqlite3-dev libarchive-tools

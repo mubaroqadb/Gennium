@@ -28,7 +28,11 @@ function Assert-SystemLibraries($file) {
 # Keep local folder names out of the released programs.
 $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { "$HOME\.cargo" }
 # vcruntime140.dll is linked in because a clean Windows does not have it. The rest (ucrt) comes with Windows 10.
-$env:RUSTFLAGS = "-C target-feature=+crt-static -C link-arg=/NODEFAULTLIB:libucrt.lib -C link-arg=/DEFAULTLIB:ucrt.lib --remap-path-prefix=$cargoHome=cargo --remap-path-prefix=$PSScriptRoot=gennium"
+# The same source gives the same programs, to the last byte: without the time of the build and a number made up for it. So
+# everybody can build them again and compare, and what an antivirus program has said about them stays true.
+# Separated by a character that no folder has in its name.
+$env:CARGO_ENCODED_RUSTFLAGS = @('-Clink-arg=/Brepro', '-Clink-arg=/DEBUG:NONE', '-Ctarget-feature=+crt-static', '-Clink-arg=/NODEFAULTLIB:libucrt.lib', '-Clink-arg=/DEFAULTLIB:ucrt.lib',
+    "--remap-path-prefix=$cargoHome=cargo", "--remap-path-prefix=$PSScriptRoot=gennium") -join [char]0x1f
 New-Item -ItemType Directory -Force dist | Out-Null
 if ($Test) { Invoke-Cargo test --locked -p gennium }
 Invoke-Cargo build --locked --release -p gennium
