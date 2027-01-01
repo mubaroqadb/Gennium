@@ -27,13 +27,14 @@ Met een eigen hemel en een meter voor de CO₂-voetafdruk van je surfgedrag.</p>
   <a href="#development"><b>Ontwikkeling</b></a>
 </p>
 
-Gennium is een gratis opensourcebrowser voor elke dag. Hij opent snel, blokkeert advertenties vanaf de eerste pagina en toont in de werkbalk wat je surfen kost: het geheugen van je computer en de CO₂ van de geladen data. Je hebt geen account nodig, en Gennium meldt niemand wat je doet.
+Gennium is een gratis opensourcebrowser voor elke dag. Hij opent snel, blokkeert advertenties vanaf de eerste pagina en toont altijd wat je surfen kost: het geheugen van je computer en de CO₂ van de geladen data. Je hebt geen account nodig, en Gennium meldt niemand wat je doet.
 
-- **Licht.** Het programma zelf is ongeveer 4 MB. Tabbladen die je laat liggen gaan slapen, en jij bepaalt hoeveel geheugen Gennium mag gebruiken.
+- **Licht.** Het programma zelf is ongeveer 5 MB. Tabbladen die je laat liggen gaan slapen, en jij bepaalt hoeveel geheugen Gennium mag gebruiken.
 - **Veilig.** Advertenties en trackers zijn vanaf het begin geblokkeerd, sites openen eerst via HTTPS, DNS kan worden versleuteld en Gennium verstuurt geen gebruiksgegevens.
 - **Bewust van zijn voetafdruk.** Naast de geheugenmeter zie je voor hoeveel gram CO₂ de data van vandaag staat.
 - **Privé wanneer je wilt.** Een Meteoor-tabblad sluit zichzelf na 5 tot 60 minuten en neemt geschiedenis en cookies mee.
-- **Compleet.** Leesmodus, vertaler, video in een klein venster, downloads die pauzeren en hervatten, profielen en extensies uit de Chrome Web Store.
+- **Compleet.** Leesmodus, vertaler, video in een klein venster, downloads die pauzeren en hervatten, profielen, containers voor meerdere accounts op één website en extensies uit de Chrome Web Store.
+- **Open voor AI-agenten.** Claude Code, Codex en andere kunnen in eigen tabbladen werken, zodra je ze aanzet en elke website toestaat.
 - **In 23 talen**, ook van rechts naar links.
 
 **Haal het op:** [macOS](#download) · [Windows](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.msi) · [Windows, zonder installatie](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium-Portable.zip) · [Linux](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.deb)<br>
@@ -47,27 +48,30 @@ macOS en Windows zijn nu beschikbaar. Linux is er als voorproefje.
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. Een klok, een zoekvak en je bladwijzers onder een hemel die met het uur verandert."></td>
-<td width="46%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. Dezelfde pagina. De planeet gloeit als Gennium meer geheugen gebruikt."></td>
+<td width="54%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. Eén vak om te zoeken, een adres te openen, naar een open tabblad te gaan of een opdracht uit te voeren, met je bladwijzers en de laatste pagina’s eronder."></td>
+<td width="46%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. Dezelfde pagina bij nacht, met sterren boven de planeet."></td>
 </tr>
 <tr>
-<td><b>macOS.</b> Een klok, een zoekvak en je bladwijzers onder een hemel die met het uur verandert.</td>
-<td><b>Windows.</b> Dezelfde pagina. De planeet gloeit als Gennium meer geheugen gebruikt.</td>
+<td><b>Windows.</b> Eén vak om te zoeken, een adres te openen, naar een open tabblad te gaan of een opdracht uit te voeren, met je bladwijzers en de laatste pagina’s eronder.</td>
+<td><b>macOS.</b> Dezelfde pagina bij nacht, met sterren boven de planeet.</td>
 </tr>
 </table>
 
 ### 2 · Tabbladen als planeten
 
-<img src="../../docs/assets/readme/tabs.webp" alt="Tabbladen als planeten" width="100%">
-
-Het voorste tabblad is een planeet met een ring. Terwijl een pagina laadt, loopt er een maan over de ring. Een maansikkel markeert slapende tabbladen, die geheugen besparen, en de tabbladen van een groep zijn verbonden als een sterrenbeeld.
+<table>
+<tr>
+<td width="46%"><img src="../../docs/assets/readme/tabs.webp" alt="Tabbladen als planeten"></td>
+<td>Het voorste tabblad is een planeet met een ring. Terwijl een pagina laadt, loopt er een maan over de ring. Een maansikkel markeert slapende tabbladen, die geheugen besparen, en de tabbladen van een groep zijn verbonden als een sterrenbeeld. De tabbladen staan aan de zijkant of, als je dat liever hebt, bovenaan. Elk tabblad toont hoeveel megabytes het gebruikt, en de balk onderaan telt ze op tegen je limiet.</td>
+</tr>
+</table>
 
 ### 3 · CO₂-voetafdruk
 
 <table>
 <tr>
 <td width="46%"><img src="../../docs/assets/readme/footprint.webp" alt="CO₂-voetafdruk"></td>
-<td>Klik op het blad in de werkbalk voor vandaag, de laatste 30 dagen en de berekening. De data wordt geteld, niet geraden. De omrekening naar CO₂ is een schatting volgens het <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a>: ongeveer 148 gram per gigabyte.</td>
+<td>Klik op het blad voor vandaag, de laatste 30 dagen en de berekening. De data wordt geteld, niet geraden. De omrekening naar CO₂ is een schatting volgens het <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a>: ongeveer 148 gram per gigabyte.</td>
 </tr>
 </table>
 
@@ -75,12 +79,12 @@ Het voorste tabblad is een planeet met een ring. Terwijl een pagina laadt, loopt
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Donkere modus, met de tabbladen aan de zijkant. Websites zonder donkere modus kunnen ook donker worden."></td>
-<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Twaalf thema’s en zes achtergronden, of een eigen afbeelding."></td>
+<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Donkere modus. Websites zonder donkere modus kunnen ook donker worden."></td>
+<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Zes achtergronden, of een eigen afbeelding."></td>
 </tr>
 <tr>
-<td><b>Donkere modus, met de tabbladen aan de zijkant.</b> Websites zonder donkere modus kunnen ook donker worden.</td>
-<td><b>Twaalf thema’s en zes achtergronden</b>, of een eigen afbeelding.</td>
+<td><b>Donkere modus.</b> Websites zonder donkere modus kunnen ook donker worden.</td>
+<td><b>Zes achtergronden</b>, of een eigen afbeelding.</td>
 </tr>
 </table>
 

@@ -27,13 +27,14 @@ Com um céu só seu e um medidor da pegada de carbono da sua navegação.</p>
   <a href="#development"><b>Desenvolvimento</b></a>
 </p>
 
-O Gennium é um navegador gratuito e de código aberto para o dia a dia. Ele abre rápido, bloqueia anúncios desde a primeira página e mostra na barra de ferramentas o que a sua navegação custa: a memória do computador e o CO₂ dos dados carregados. Você não precisa de conta, e o Gennium não relata o que você faz.
+O Gennium é um navegador gratuito e de código aberto para o dia a dia. Ele abre rápido, bloqueia anúncios desde a primeira página e mostra sempre o que a sua navegação custa: a memória do computador e o CO₂ dos dados carregados. Você não precisa de conta, e o Gennium não relata o que você faz.
 
-- **Leve.** O programa em si tem cerca de 4 MB. Abas deixadas de lado entram em repouso, e você decide quanta memória o Gennium pode usar.
+- **Leve.** O programa em si tem cerca de 5 MB. Abas deixadas de lado entram em repouso, e você decide quanta memória o Gennium pode usar.
 - **Seguro.** Anúncios e rastreadores são bloqueados desde o início, os sites abrem primeiro por HTTPS, o DNS pode ser criptografado e o Gennium não envia dados de uso.
 - **Atento à própria pegada.** Ao lado do medidor de memória você vê quantos gramas de CO₂ os dados de hoje representam.
 - **Privado quando você quiser.** Uma aba Meteoro se fecha sozinha após 5 a 60 minutos e leva junto o histórico e os cookies.
-- **Completo.** Modo de leitura, tradutor, vídeo em janela pequena, downloads que pausam e continuam, perfis e extensões da Chrome Web Store.
+- **Completo.** Modo de leitura, tradutor, vídeo em janela pequena, downloads que pausam e continuam, perfis, contêineres para várias contas no mesmo site e extensões da Chrome Web Store.
+- **Aberto a agentes de IA.** Claude Code, Codex e outros podem trabalhar em abas próprias, depois que você os ativa e permite cada site.
 - **Em 23 idiomas**, inclusive da direita para a esquerda.
 
 **Obtenha:** [macOS](#download) · [Windows](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.msi) · [Windows, sem instalar](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium-Portable.zip) · [Linux](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.deb)<br>
@@ -47,27 +48,30 @@ macOS e Windows já estão disponíveis. O Linux está disponível como prévia.
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. Um relógio, uma caixa de busca e seus favoritos sob um céu que muda com a hora do dia."></td>
-<td width="46%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. A mesma tela. O planeta brilha conforme o Gennium usa mais memória."></td>
+<td width="54%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. Uma única caixa para pesquisar, abrir um endereço, ir para uma aba aberta ou executar um comando, com seus favoritos e as últimas páginas logo abaixo."></td>
+<td width="46%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. A mesma tela à noite, com estrelas acima do planeta."></td>
 </tr>
 <tr>
-<td><b>macOS.</b> Um relógio, uma caixa de busca e seus favoritos sob um céu que muda com a hora do dia.</td>
-<td><b>Windows.</b> A mesma tela. O planeta brilha conforme o Gennium usa mais memória.</td>
+<td><b>Windows.</b> Uma única caixa para pesquisar, abrir um endereço, ir para uma aba aberta ou executar um comando, com seus favoritos e as últimas páginas logo abaixo.</td>
+<td><b>macOS.</b> A mesma tela à noite, com estrelas acima do planeta.</td>
 </tr>
 </table>
 
 ### 2 · Abas como planetas
 
-<img src="../../docs/assets/readme/tabs.webp" alt="Abas como planetas" width="100%">
-
-A aba ativa é um planeta com anel. Enquanto a página carrega, uma lua percorre o anel. Uma lua crescente marca as abas em repouso, que economizam memória, e as abas de um grupo se ligam como uma constelação.
+<table>
+<tr>
+<td width="46%"><img src="../../docs/assets/readme/tabs.webp" alt="Abas como planetas"></td>
+<td>A aba ativa é um planeta com anel. Enquanto a página carrega, uma lua percorre o anel. Uma lua crescente marca as abas em repouso, que economizam memória, e as abas de um grupo se ligam como uma constelação. As abas ficam ao lado ou, se você preferir, em cima. Cada uma mostra quantos megabytes ocupa, e a barra embaixo soma tudo em relação ao seu limite.</td>
+</tr>
+</table>
 
 ### 3 · Pegada de carbono
 
 <table>
 <tr>
 <td width="46%"><img src="../../docs/assets/readme/footprint.webp" alt="Pegada de carbono"></td>
-<td>Clique na folha da barra de ferramentas para ver o dia de hoje, os últimos 30 dias e como é calculado. Os dados são contados, não adivinhados. Convertê-los em CO₂ é uma estimativa segundo o <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a>: cerca de 148 gramas por gigabyte.</td>
+<td>Clique na folha para ver o dia de hoje, os últimos 30 dias e como é calculado. Os dados são contados, não adivinhados. Convertê-los em CO₂ é uma estimativa segundo o <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a>: cerca de 148 gramas por gigabyte.</td>
 </tr>
 </table>
 
@@ -75,12 +79,12 @@ A aba ativa é um planeta com anel. Enquanto a página carrega, uma lua percorre
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Modo escuro, com as abas ao lado. Sites sem modo escuro também podem escurecer."></td>
-<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Doze temas e seis papéis de parede, ou uma imagem sua."></td>
+<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Modo escuro. Sites sem modo escuro também podem escurecer."></td>
+<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Seis papéis de parede, ou uma imagem sua."></td>
 </tr>
 <tr>
-<td><b>Modo escuro, com as abas ao lado.</b> Sites sem modo escuro também podem escurecer.</td>
-<td><b>Doze temas e seis papéis de parede</b>, ou uma imagem sua.</td>
+<td><b>Modo escuro.</b> Sites sem modo escuro também podem escurecer.</td>
+<td><b>Seis papéis de parede</b>, ou uma imagem sua.</td>
 </tr>
 </table>
 

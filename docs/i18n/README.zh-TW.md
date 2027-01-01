@@ -27,13 +27,14 @@
   <a href="#development"><b>開發</b></a>
 </p>
 
-Gennium 是供日常使用的免費開放原始碼瀏覽器。它開啟迅速，從第一個頁面就封鎖廣告，並在工具列顯示瀏覽的代價：電腦的記憶體，以及所載入資料的 CO₂。您不需要帳號，Gennium 也不會回報您的行為。
+Gennium 是供日常使用的免費開放原始碼瀏覽器。它開啟迅速，從第一個頁面就封鎖廣告，並隨時顯示瀏覽的代價：電腦的記憶體，以及所載入資料的 CO₂。您不需要帳號，Gennium 也不會回報您的行為。
 
-- **輕巧。** 程式本身約 4 MB。閒置的分頁會休眠，Gennium 能用多少記憶體由您決定。
+- **輕巧。** 程式本身約 5 MB。閒置的分頁會休眠，Gennium 能用多少記憶體由您決定。
 - **安全。** 從一開始就封鎖廣告與追蹤器，網站優先透過 HTTPS 開啟，DNS 可以加密，Gennium 不會傳送使用資料。
 - **了解自己的足跡。** 在記憶體計量旁，可看到今天的資料相當於多少公克 CO₂。
 - **需要時保持私密。** 流星分頁會在 5 到 60 分鐘後自動關閉，並帶走它的記錄與 Cookie。
-- **功能完整。** 閱讀模式、翻譯、小視窗影片、可暫停與繼續的下載、設定檔，以及來自 Chrome Web Store 的擴充功能。
+- **功能完整。** 閱讀模式、翻譯、小視窗影片、可暫停與繼續的下載、設定檔、可在同一網站使用多個帳號的容器，以及來自 Chrome Web Store 的擴充功能。
+- **向 AI 代理開放。** 在您開啟並允許每個網站之後，Claude Code、Codex 等可以在自己的分頁中工作。
 - **支援 23 種語言**，包括由右至左書寫的語言。
 
 **取得：** [macOS](#download) · [Windows](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.msi) · [Windows 免安裝版](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium-Portable.zip) · [Linux](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.deb)<br>
@@ -47,27 +48,30 @@ macOS 與 Windows 現已可用，Linux 提供預覽版。
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS。 時鐘、搜尋框與您的書籤，上方的天空隨時間變化。"></td>
-<td width="46%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows。 同樣的頁面。Gennium 使用的記憶體越多，行星就越亮。"></td>
+<td width="54%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows。 一個輸入框即可搜尋、開啟網址、切換到已開啟的分頁或執行指令，下方是您的書籤與最近的頁面。"></td>
+<td width="46%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS。 夜間的同一頁面，行星上方繁星點點。"></td>
 </tr>
 <tr>
-<td><b>macOS。</b> 時鐘、搜尋框與您的書籤，上方的天空隨時間變化。</td>
-<td><b>Windows。</b> 同樣的頁面。Gennium 使用的記憶體越多，行星就越亮。</td>
+<td><b>Windows。</b> 一個輸入框即可搜尋、開啟網址、切換到已開啟的分頁或執行指令，下方是您的書籤與最近的頁面。</td>
+<td><b>macOS。</b> 夜間的同一頁面，行星上方繁星點點。</td>
 </tr>
 </table>
 
 ### 2 · 像行星一樣的分頁
 
-<img src="../../docs/assets/readme/tabs.webp" alt="像行星一樣的分頁" width="100%">
-
-目前的分頁是一顆帶環的行星。頁面載入時，一顆月亮沿著環運行。弦月標示正在休眠、節省記憶體的分頁，同一群組的分頁則像星座一樣相連。
+<table>
+<tr>
+<td width="46%"><img src="../../docs/assets/readme/tabs.webp" alt="像行星一樣的分頁"></td>
+<td>目前的分頁是一顆帶環的行星。頁面載入時，一顆月亮沿著環運行。弦月標示正在休眠、節省記憶體的分頁，同一群組的分頁則像星座一樣相連。分頁位於側邊，您也可以放在頂部。每個分頁都顯示占用多少 MB，底部的長條將其加總，並與您的上限比較。</td>
+</tr>
+</table>
 
 ### 3 · 碳足跡
 
 <table>
 <tr>
 <td width="46%"><img src="../../docs/assets/readme/footprint.webp" alt="碳足跡"></td>
-<td>點選工具列上的葉子，即可查看今天、最近 30 天以及計算方式。資料是實際計數的，不是猜測。換算為 CO₂ 則是依據 <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a> 的估算：每 GB 約 148 公克。</td>
+<td>點選葉子，即可查看今天、最近 30 天以及計算方式。資料是實際計數的，不是猜測。換算為 CO₂ 則是依據 <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a> 的估算：每 GB 約 148 公克。</td>
 </tr>
 </table>
 
@@ -75,12 +79,12 @@ macOS 與 Windows 現已可用，Linux 提供預覽版。
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="深色模式，分頁位於側邊。 沒有深色模式的網站也可以變暗。"></td>
-<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="十二種主題與六張桌布，也可以使用您自己的圖片。"></td>
+<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="深色模式。 沒有深色模式的網站也可以變暗。"></td>
+<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="六張桌布，也可以使用您自己的圖片。"></td>
 </tr>
 <tr>
-<td><b>深色模式，分頁位於側邊。</b> 沒有深色模式的網站也可以變暗。</td>
-<td><b>十二種主題與六張桌布</b>，也可以使用您自己的圖片。</td>
+<td><b>深色模式。</b> 沒有深色模式的網站也可以變暗。</td>
+<td><b>六張桌布</b>，也可以使用您自己的圖片。</td>
 </tr>
 </table>
 

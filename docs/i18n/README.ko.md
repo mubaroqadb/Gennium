@@ -27,13 +27,14 @@
   <a href="#development"><b>개발</b></a>
 </p>
 
-Gennium은 매일 쓰는 무료 오픈 소스 브라우저입니다. 빠르게 열리고, 첫 페이지부터 광고를 차단하며, 웹 탐색에 드는 비용을 도구 모음에 보여 줍니다. 컴퓨터의 메모리와 불러온 데이터의 CO₂입니다. 계정이 필요 없으며, Gennium은 사용자가 무엇을 하는지 보고하지 않습니다.
+Gennium은 매일 쓰는 무료 오픈 소스 브라우저입니다. 빠르게 열리고, 첫 페이지부터 광고를 차단하며, 웹 탐색에 드는 비용을 늘 보여 줍니다. 컴퓨터의 메모리와 불러온 데이터의 CO₂입니다. 계정이 필요 없으며, Gennium은 사용자가 무엇을 하는지 보고하지 않습니다.
 
-- **가볍습니다.** 프로그램 자체는 약 4 MB입니다. 쓰지 않는 탭은 잠들고, Gennium이 쓸 수 있는 메모리는 직접 정합니다.
+- **가볍습니다.** 프로그램 자체는 약 5 MB입니다. 쓰지 않는 탭은 잠들고, Gennium이 쓸 수 있는 메모리는 직접 정합니다.
 - **안전합니다.** 광고와 추적기를 처음부터 차단하고, 사이트를 먼저 HTTPS로 열고, DNS를 암호화할 수 있으며, Gennium은 사용 데이터를 보내지 않습니다.
 - **발자국을 압니다.** 메모리 계기 옆에서 오늘의 데이터가 몇 그램의 CO₂에 해당하는지 볼 수 있습니다.
 - **원할 때는 비공개로.** 유성 탭은 5~60분 뒤 스스로 닫히며 방문 기록과 쿠키도 함께 사라집니다.
-- **갖출 것은 다 있습니다.** 읽기 모드, 번역기, 작은 창 동영상, 일시 중지와 이어받기가 되는 다운로드, 프로필, Chrome Web Store 확장 프로그램.
+- **갖출 것은 다 있습니다.** 읽기 모드, 번역기, 작은 창 동영상, 일시 중지와 이어받기가 되는 다운로드, 프로필, 한 사이트에서 여러 계정을 쓰는 컨테이너, Chrome Web Store 확장 프로그램.
+- **AI 에이전트에 열려 있습니다.** 켜고 사이트마다 허용하면 Claude Code, Codex 등이 자기 탭에서 작업할 수 있습니다.
 - **23개 언어 지원**, 오른쪽에서 왼쪽으로 쓰는 언어도 포함합니다.
 
 **받기:** [macOS](#download) · [Windows](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.msi) · [Windows, 설치 없이](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium-Portable.zip) · [Linux](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.deb)<br>
@@ -47,27 +48,30 @@ macOS와 Windows용이 준비되어 있습니다. Linux용은 미리보기로 �
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. 시각에 따라 달라지는 하늘 아래 시계, 검색창, 북마크가 있습니다."></td>
-<td width="46%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. 같은 페이지입니다. Gennium이 메모리를 더 쓸수록 행성이 빛납니다."></td>
+<td width="54%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. 검색, 주소 열기, 열린 탭으로 전환, 명령 실행을 입력창 하나로 합니다. 그 아래에 북마크와 최근 페이지가 있습니다."></td>
+<td width="46%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. 밤에 본 같은 페이지입니다. 행성 위로 별이 떠 있습니다."></td>
 </tr>
 <tr>
-<td><b>macOS.</b> 시각에 따라 달라지는 하늘 아래 시계, 검색창, 북마크가 있습니다.</td>
-<td><b>Windows.</b> 같은 페이지입니다. Gennium이 메모리를 더 쓸수록 행성이 빛납니다.</td>
+<td><b>Windows.</b> 검색, 주소 열기, 열린 탭으로 전환, 명령 실행을 입력창 하나로 합니다. 그 아래에 북마크와 최근 페이지가 있습니다.</td>
+<td><b>macOS.</b> 밤에 본 같은 페이지입니다. 행성 위로 별이 떠 있습니다.</td>
 </tr>
 </table>
 
 ### 2 · 행성 같은 탭
 
-<img src="../../docs/assets/readme/tabs.webp" alt="행성 같은 탭" width="100%">
-
-앞에 있는 탭은 고리를 두른 행성입니다. 페이지를 불러오는 동안 달이 고리를 따라 돕니다. 초승달은 잠들어 메모리를 아끼는 탭을 나타내고, 같은 그룹의 탭은 별자리처럼 이어집니다.
+<table>
+<tr>
+<td width="46%"><img src="../../docs/assets/readme/tabs.webp" alt="행성 같은 탭"></td>
+<td>앞에 있는 탭은 고리를 두른 행성입니다. 페이지를 불러오는 동안 달이 고리를 따라 돕니다. 초승달은 잠들어 메모리를 아끼는 탭을 나타내고, 같은 그룹의 탭은 별자리처럼 이어집니다. 탭은 옆에 있으며, 원하면 위에 둘 수도 있습니다. 탭마다 몇 MB를 쓰는지 보여 주고, 아래 막대가 이를 더해 정한 한도와 비교합니다.</td>
+</tr>
+</table>
 
 ### 3 · 탄소 발자국
 
 <table>
 <tr>
 <td width="46%"><img src="../../docs/assets/readme/footprint.webp" alt="탄소 발자국"></td>
-<td>도구 모음의 잎을 클릭하면 오늘, 최근 30일, 계산 방법을 볼 수 있습니다. 데이터는 추측이 아니라 실제로 센 값입니다. CO₂ 환산은 <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a>에 따른 추정치로, 기가바이트당 약 148그램입니다.</td>
+<td>잎을 클릭하면 오늘, 최근 30일, 계산 방법을 볼 수 있습니다. 데이터는 추측이 아니라 실제로 센 값입니다. CO₂ 환산은 <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a>에 따른 추정치로, 기가바이트당 약 148그램입니다.</td>
 </tr>
 </table>
 
@@ -75,12 +79,12 @@ macOS와 Windows용이 준비되어 있습니다. Linux용은 미리보기로 �
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="어두운 모드와 옆에 놓인 탭. 어두운 모드가 없는 사이트도 어둡게 할 수 있습니다."></td>
-<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="열두 가지 테마와 여섯 가지 배경화면, 또는 내 이미지."></td>
+<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="어두운 모드. 어두운 모드가 없는 사이트도 어둡게 할 수 있습니다."></td>
+<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="여섯 가지 배경화면, 또는 내 이미지."></td>
 </tr>
 <tr>
-<td><b>어두운 모드와 옆에 놓인 탭.</b> 어두운 모드가 없는 사이트도 어둡게 할 수 있습니다.</td>
-<td><b>열두 가지 테마와 여섯 가지 배경화면</b>, 또는 내 이미지.</td>
+<td><b>어두운 모드.</b> 어두운 모드가 없는 사이트도 어둡게 할 수 있습니다.</td>
+<td><b>여섯 가지 배경화면</b>, 또는 내 이미지.</td>
 </tr>
 </table>
 

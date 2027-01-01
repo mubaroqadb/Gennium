@@ -27,13 +27,14 @@ Z własnym niebem i miernikiem śladu węglowego twojego przeglądania.</p>
   <a href="#development"><b>Rozwój</b></a>
 </p>
 
-Gennium to darmowa przeglądarka o otwartym kodzie na co dzień. Otwiera się szybko, blokuje reklamy od pierwszej strony i pokazuje na pasku narzędzi, ile kosztuje przeglądanie: pamięć komputera i CO₂ wczytanych danych. Konto nie jest potrzebne, a Gennium nikomu nie zgłasza, co robisz.
+Gennium to darmowa przeglądarka o otwartym kodzie na co dzień. Otwiera się szybko, blokuje reklamy od pierwszej strony i zawsze pokazuje, ile kosztuje przeglądanie: pamięć komputera i CO₂ wczytanych danych. Konto nie jest potrzebne, a Gennium nikomu nie zgłasza, co robisz.
 
-- **Lekka.** Sam program zajmuje około 4 MB. Nieużywane karty zasypiają, a ty decydujesz, ile pamięci może zająć Gennium.
+- **Lekka.** Sam program zajmuje około 5 MB. Nieużywane karty zasypiają, a ty decydujesz, ile pamięci może zająć Gennium.
 - **Bezpieczna.** Reklamy i elementy śledzące są blokowane od początku, strony otwierają się najpierw przez HTTPS, DNS można szyfrować, a Gennium nie wysyła danych o użyciu.
 - **Świadoma swojego śladu.** Obok miernika pamięci widać, ilu gramom CO₂ odpowiadają dzisiejsze dane.
 - **Prywatna, gdy chcesz.** Karta Meteor zamyka się sama po 5 do 60 minutach i zabiera ze sobą historię oraz pliki cookie.
-- **Kompletna.** Tryb czytania, tłumacz, film w małym oknie, pobieranie z wstrzymaniem i wznowieniem, profile oraz rozszerzenia z Chrome Web Store.
+- **Kompletna.** Tryb czytania, tłumacz, film w małym oknie, pobieranie z wstrzymaniem i wznowieniem, profile, kontenery na kilka kont w jednej witrynie oraz rozszerzenia z Chrome Web Store.
+- **Otwarta na agentów AI.** Claude Code, Codex i inne mogą pracować we własnych kartach, gdy je włączysz i zezwolisz na każdą witrynę.
 - **W 23 językach**, także pisanych od prawej do lewej.
 
 **Pobierz:** [macOS](#download) · [Windows](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.msi) · [Windows, bez instalacji](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium-Portable.zip) · [Linux](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.deb)<br>
@@ -47,27 +48,30 @@ macOS i Windows są już dostępne. Linux jest dostępny jako wersja zapoznawcza
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. Zegar, pole wyszukiwania i twoje zakładki pod niebem, które zmienia się z porą dnia."></td>
-<td width="46%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. Ta sama strona. Planeta świeci, gdy Gennium zużywa więcej pamięci."></td>
+<td width="54%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. Jedno pole, by szukać, otworzyć adres, przejść do otwartej karty lub wykonać polecenie, a pod nim zakładki i ostatnie strony."></td>
+<td width="46%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. Ta sama strona nocą, z gwiazdami nad planetą."></td>
 </tr>
 <tr>
-<td><b>macOS.</b> Zegar, pole wyszukiwania i twoje zakładki pod niebem, które zmienia się z porą dnia.</td>
-<td><b>Windows.</b> Ta sama strona. Planeta świeci, gdy Gennium zużywa więcej pamięci.</td>
+<td><b>Windows.</b> Jedno pole, by szukać, otworzyć adres, przejść do otwartej karty lub wykonać polecenie, a pod nim zakładki i ostatnie strony.</td>
+<td><b>macOS.</b> Ta sama strona nocą, z gwiazdami nad planetą.</td>
 </tr>
 </table>
 
 ### 2 · Karty jak planety
 
-<img src="../../docs/assets/readme/tabs.webp" alt="Karty jak planety" width="100%">
-
-Aktywna karta to planeta z pierścieniem. Gdy strona się ładuje, po pierścieniu krąży księżyc. Sierp księżyca oznacza uśpione karty, które oszczędzają pamięć, a karty jednej grupy są połączone jak gwiazdozbiór.
+<table>
+<tr>
+<td width="46%"><img src="../../docs/assets/readme/tabs.webp" alt="Karty jak planety"></td>
+<td>Aktywna karta to planeta z pierścieniem. Gdy strona się ładuje, po pierścieniu krąży księżyc. Sierp księżyca oznacza uśpione karty, które oszczędzają pamięć, a karty jednej grupy są połączone jak gwiazdozbiór. Karty stoją z boku albo, jeśli wolisz, na górze. Każda pokazuje, ile megabajtów zajmuje, a pasek na dole sumuje je względem twojego limitu.</td>
+</tr>
+</table>
 
 ### 3 · Ślad węglowy
 
 <table>
 <tr>
 <td width="46%"><img src="../../docs/assets/readme/footprint.webp" alt="Ślad węglowy"></td>
-<td>Kliknij liść na pasku narzędzi, aby zobaczyć dzisiejszy dzień, ostatnie 30 dni i sposób liczenia. Dane są liczone, a nie zgadywane. Przeliczenie na CO₂ to szacunek według <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a>: około 148 gramów na gigabajt.</td>
+<td>Kliknij liść, aby zobaczyć dzisiejszy dzień, ostatnie 30 dni i sposób liczenia. Dane są liczone, a nie zgadywane. Przeliczenie na CO₂ to szacunek według <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a>: około 148 gramów na gigabajt.</td>
 </tr>
 </table>
 
@@ -75,12 +79,12 @@ Aktywna karta to planeta z pierścieniem. Gdy strona się ładuje, po pierścien
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Tryb ciemny z kartami z boku. Witryny bez trybu ciemnego też mogą ściemnieć."></td>
-<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Dwanaście motywów i sześć tapet albo własny obraz."></td>
+<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Tryb ciemny. Witryny bez trybu ciemnego też mogą ściemnieć."></td>
+<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Sześć tapet albo własny obraz."></td>
 </tr>
 <tr>
-<td><b>Tryb ciemny z kartami z boku.</b> Witryny bez trybu ciemnego też mogą ściemnieć.</td>
-<td><b>Dwanaście motywów i sześć tapet</b> albo własny obraz.</td>
+<td><b>Tryb ciemny.</b> Witryny bez trybu ciemnego też mogą ściemnieć.</td>
+<td><b>Sześć tapet</b> albo własny obraz.</td>
 </tr>
 </table>
 

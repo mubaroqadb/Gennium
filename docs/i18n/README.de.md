@@ -27,13 +27,14 @@ Mit einem eigenen Himmel und einer Anzeige für den CO₂-Fußabdruck deines Sur
   <a href="#development"><b>Entwicklung</b></a>
 </p>
 
-Gennium ist ein kostenloser Open-Source-Browser für jeden Tag. Er öffnet schnell, blockiert Werbung ab der ersten Seite und zeigt in der Symbolleiste, was dein Surfen kostet: den Speicher deines Computers und das CO₂ der geladenen Daten. Du brauchst kein Konto, und Gennium meldet niemandem, was du tust.
+Gennium ist ein kostenloser Open-Source-Browser für jeden Tag. Er öffnet schnell, blockiert Werbung ab der ersten Seite und zeigt immer, was dein Surfen kostet: den Speicher deines Computers und das CO₂ der geladenen Daten. Du brauchst kein Konto, und Gennium meldet niemandem, was du tust.
 
-- **Leicht.** Das Programm selbst ist etwa 4 MB groß. Unbenutzte Tabs schlafen ein, und du bestimmst, wie viel Speicher Gennium nutzen darf.
+- **Leicht.** Das Programm selbst ist etwa 5 MB groß. Unbenutzte Tabs schlafen ein, und du bestimmst, wie viel Speicher Gennium nutzen darf.
 - **Sicher.** Werbung und Tracker sind von Anfang an blockiert, Websites öffnen sich zuerst über HTTPS, DNS lässt sich verschlüsseln, und Gennium sendet keine Nutzungsdaten.
 - **Mit Blick auf den Fußabdruck.** Neben der Speicheranzeige siehst du, für wie viele Gramm CO₂ die Daten von heute stehen.
 - **Privat, wenn du willst.** Ein Meteor-Tab schließt sich nach 5 bis 60 Minuten selbst und nimmt Verlauf und Cookies mit.
-- **Vollständig.** Lesemodus, Übersetzer, Video im kleinen Fenster, Downloads mit Pause und Fortsetzung, Profile und Erweiterungen aus dem Chrome Web Store.
+- **Vollständig.** Lesemodus, Übersetzer, Video im kleinen Fenster, Downloads mit Pause und Fortsetzung, Profile, Container für mehrere Konten auf einer Website und Erweiterungen aus dem Chrome Web Store.
+- **Offen für KI-Agenten.** Claude Code, Codex und andere können in eigenen Tabs arbeiten, sobald du sie einschaltest und jede Website erlaubst.
 - **In 23 Sprachen**, auch von rechts nach links.
 
 **Holen:** [macOS](#download) · [Windows](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.msi) · [Windows, ohne Installation](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium-Portable.zip) · [Linux](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.deb)<br>
@@ -47,27 +48,30 @@ macOS und Windows sind jetzt verfügbar. Linux gibt es als Vorschau.
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. Eine Uhr, ein Suchfeld und deine Lesezeichen unter einem Himmel, der sich mit der Tageszeit ändert."></td>
-<td width="46%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. Dieselbe Seite. Der Planet leuchtet, wenn Gennium mehr Speicher nutzt."></td>
+<td width="54%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. Ein Feld zum Suchen, zum Öffnen einer Adresse, zum Wechseln in einen offenen Tab und für Befehle, darunter deine Lesezeichen und die letzten Seiten."></td>
+<td width="46%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. Dieselbe Seite bei Nacht, mit Sternen über dem Planeten."></td>
 </tr>
 <tr>
-<td><b>macOS.</b> Eine Uhr, ein Suchfeld und deine Lesezeichen unter einem Himmel, der sich mit der Tageszeit ändert.</td>
-<td><b>Windows.</b> Dieselbe Seite. Der Planet leuchtet, wenn Gennium mehr Speicher nutzt.</td>
+<td><b>Windows.</b> Ein Feld zum Suchen, zum Öffnen einer Adresse, zum Wechseln in einen offenen Tab und für Befehle, darunter deine Lesezeichen und die letzten Seiten.</td>
+<td><b>macOS.</b> Dieselbe Seite bei Nacht, mit Sternen über dem Planeten.</td>
 </tr>
 </table>
 
 ### 2 · Tabs wie Planeten
 
-<img src="../../docs/assets/readme/tabs.webp" alt="Tabs wie Planeten" width="100%">
-
-Der vordere Tab ist ein Planet mit Ring. Während eine Seite lädt, läuft ein Mond über den Ring. Eine Mondsichel kennzeichnet schlafende Tabs, die Speicher sparen, und die Tabs einer Gruppe sind wie ein Sternbild verbunden.
+<table>
+<tr>
+<td width="46%"><img src="../../docs/assets/readme/tabs.webp" alt="Tabs wie Planeten"></td>
+<td>Der vordere Tab ist ein Planet mit Ring. Während eine Seite lädt, läuft ein Mond über den Ring. Eine Mondsichel kennzeichnet schlafende Tabs, die Speicher sparen, und die Tabs einer Gruppe sind wie ein Sternbild verbunden. Die Tabs stehen an der Seite oder, wenn du magst, oben. Jeder zeigt, wie viele Megabyte er braucht, und der Balken unten zählt sie gegen dein Limit zusammen.</td>
+</tr>
+</table>
 
 ### 3 · CO₂-Fußabdruck
 
 <table>
 <tr>
 <td width="46%"><img src="../../docs/assets/readme/footprint.webp" alt="CO₂-Fußabdruck"></td>
-<td>Klicke auf das Blatt in der Symbolleiste, um heute, die letzten 30 Tage und den Rechenweg zu sehen. Die Daten werden gezählt, nicht geraten. Die Umrechnung in CO₂ ist eine Schätzung nach dem <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a>: etwa 148 Gramm pro Gigabyte.</td>
+<td>Klicke auf das Blatt, um heute, die letzten 30 Tage und den Rechenweg zu sehen. Die Daten werden gezählt, nicht geraten. Die Umrechnung in CO₂ ist eine Schätzung nach dem <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a>: etwa 148 Gramm pro Gigabyte.</td>
 </tr>
 </table>
 
@@ -75,12 +79,12 @@ Der vordere Tab ist ein Planet mit Ring. Während eine Seite lädt, läuft ein M
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Dunkelmodus, mit den Tabs an der Seite. Auch Websites ohne Dunkelmodus lassen sich abdunkeln."></td>
-<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Zwölf Designs und sechs Hintergründe, oder ein eigenes Bild."></td>
+<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Dunkelmodus. Auch Websites ohne Dunkelmodus lassen sich abdunkeln."></td>
+<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Sechs Hintergründe, oder ein eigenes Bild."></td>
 </tr>
 <tr>
-<td><b>Dunkelmodus, mit den Tabs an der Seite.</b> Auch Websites ohne Dunkelmodus lassen sich abdunkeln.</td>
-<td><b>Zwölf Designs und sechs Hintergründe</b>, oder ein eigenes Bild.</td>
+<td><b>Dunkelmodus.</b> Auch Websites ohne Dunkelmodus lassen sich abdunkeln.</td>
+<td><b>Sechs Hintergründe</b>, oder ein eigenes Bild.</td>
 </tr>
 </table>
 

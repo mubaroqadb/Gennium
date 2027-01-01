@@ -27,13 +27,14 @@ Con un cielo tutto suo e un indicatore dell’impronta di carbonio della tua nav
   <a href="#development"><b>Sviluppo</b></a>
 </p>
 
-Gennium è un browser gratuito e open source per tutti i giorni. Si apre in fretta, blocca gli annunci dalla prima pagina e mostra nella barra degli strumenti quanto costa navigare: la memoria del computer e la CO₂ dei dati caricati. Non serve un account, e Gennium non riferisce quello che fai.
+Gennium è un browser gratuito e open source per tutti i giorni. Si apre in fretta, blocca gli annunci dalla prima pagina e mostra sempre quanto costa navigare: la memoria del computer e la CO₂ dei dati caricati. Non serve un account, e Gennium non riferisce quello che fai.
 
-- **Leggero.** Il programma in sé occupa circa 4 MB. Le schede lasciate da parte vanno in sospensione, e decidi tu quanta memoria può usare Gennium.
+- **Leggero.** Il programma in sé occupa circa 5 MB. Le schede lasciate da parte vanno in sospensione, e decidi tu quanta memoria può usare Gennium.
 - **Sicuro.** Annunci e tracker sono bloccati da subito, i siti si aprono prima in HTTPS, il DNS può essere cifrato e Gennium non invia dati di utilizzo.
 - **Attento alla propria impronta.** Accanto all’indicatore della memoria vedi quanti grammi di CO₂ rappresentano i dati di oggi.
 - **Privato quando vuoi.** Una scheda Meteora si chiude da sola dopo 5-60 minuti e porta con sé cronologia e cookie.
-- **Completo.** Modalità lettura, traduttore, video in una finestra piccola, download con pausa e ripresa, profili ed estensioni dal Chrome Web Store.
+- **Completo.** Modalità lettura, traduttore, video in una finestra piccola, download con pausa e ripresa, profili, contenitori per più account sullo stesso sito ed estensioni dal Chrome Web Store.
+- **Aperto agli agenti IA.** Claude Code, Codex e altri possono lavorare in schede proprie, quando li attivi e autorizzi ogni sito.
 - **In 23 lingue**, anche da destra a sinistra.
 
 **Ottienilo:** [macOS](#download) · [Windows](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.msi) · [Windows, senza installazione](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium-Portable.zip) · [Linux](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.deb)<br>
@@ -47,27 +48,30 @@ macOS e Windows sono già disponibili. Linux è disponibile in anteprima.
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. Un orologio, una casella di ricerca e i tuoi segnalibri sotto un cielo che cambia con l’ora."></td>
-<td width="46%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. La stessa schermata. Il pianeta brilla quando Gennium usa più memoria."></td>
+<td width="54%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. Una sola casella per cercare, aprire un indirizzo, passare a una scheda aperta o eseguire un comando, con i segnalibri e le ultime pagine subito sotto."></td>
+<td width="46%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. La stessa schermata di notte, con le stelle sopra il pianeta."></td>
 </tr>
 <tr>
-<td><b>macOS.</b> Un orologio, una casella di ricerca e i tuoi segnalibri sotto un cielo che cambia con l’ora.</td>
-<td><b>Windows.</b> La stessa schermata. Il pianeta brilla quando Gennium usa più memoria.</td>
+<td><b>Windows.</b> Una sola casella per cercare, aprire un indirizzo, passare a una scheda aperta o eseguire un comando, con i segnalibri e le ultime pagine subito sotto.</td>
+<td><b>macOS.</b> La stessa schermata di notte, con le stelle sopra il pianeta.</td>
 </tr>
 </table>
 
 ### 2 · Schede come pianeti
 
-<img src="../../docs/assets/readme/tabs.webp" alt="Schede come pianeti" width="100%">
-
-La scheda attiva è un pianeta con un anello. Mentre una pagina si carica, una luna percorre l’anello. Una falce di luna segna le schede in sospensione, che risparmiano memoria, e le schede di un gruppo sono unite come una costellazione.
+<table>
+<tr>
+<td width="46%"><img src="../../docs/assets/readme/tabs.webp" alt="Schede come pianeti"></td>
+<td>La scheda attiva è un pianeta con un anello. Mentre una pagina si carica, una luna percorre l’anello. Una falce di luna segna le schede in sospensione, che risparmiano memoria, e le schede di un gruppo sono unite come una costellazione. Le schede stanno di lato o, se preferisci, in alto. Ognuna indica quanti megabyte occupa, e la barra in basso li somma rispetto al tuo limite.</td>
+</tr>
+</table>
 
 ### 3 · Impronta di carbonio
 
 <table>
 <tr>
 <td width="46%"><img src="../../docs/assets/readme/footprint.webp" alt="Impronta di carbonio"></td>
-<td>Fai clic sulla foglia nella barra per vedere oggi, gli ultimi 30 giorni e il metodo di calcolo. I dati sono contati, non indovinati. La conversione in CO₂ è una stima secondo il <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a>: circa 148 grammi per ogni gigabyte.</td>
+<td>Fai clic sulla foglia per vedere oggi, gli ultimi 30 giorni e il metodo di calcolo. I dati sono contati, non indovinati. La conversione in CO₂ è una stima secondo il <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a>: circa 148 grammi per ogni gigabyte.</td>
 </tr>
 </table>
 
@@ -75,12 +79,12 @@ La scheda attiva è un pianeta con un anello. Mentre una pagina si carica, una l
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Modalità scura, con le schede di lato. Anche i siti senza modalità scura possono scurirsi."></td>
-<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Dodici temi e sei sfondi, oppure una tua immagine."></td>
+<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Modalità scura. Anche i siti senza modalità scura possono scurirsi."></td>
+<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Sei sfondi, oppure una tua immagine."></td>
 </tr>
 <tr>
-<td><b>Modalità scura, con le schede di lato.</b> Anche i siti senza modalità scura possono scurirsi.</td>
-<td><b>Dodici temi e sei sfondi</b>, oppure una tua immagine.</td>
+<td><b>Modalità scura.</b> Anche i siti senza modalità scura possono scurirsi.</td>
+<td><b>Sei sfondi</b>, oppure una tua immagine.</td>
 </tr>
 </table>
 

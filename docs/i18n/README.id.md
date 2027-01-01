@@ -27,13 +27,14 @@ Dengan langitnya sendiri dan pengukur jejak karbon dari kegiatan berselancar And
   <a href="#development"><b>Pengembangan</b></a>
 </p>
 
-Gennium adalah browser gratis bersumber terbuka untuk pemakaian sehari-hari. Ia terbuka dengan cepat, memblokir iklan sejak halaman pertama, dan menampilkan di toolbar apa yang dipakai saat Anda berselancar: memori komputer dan CO₂ dari data yang dimuat. Anda tidak memerlukan akun, dan Gennium tidak melaporkan kegiatan Anda.
+Gennium adalah browser gratis bersumber terbuka untuk pemakaian sehari-hari. Ia terbuka dengan cepat, memblokir iklan sejak halaman pertama, dan selalu menampilkan apa yang dipakai saat Anda berselancar: memori komputer dan CO₂ dari data yang dimuat. Anda tidak memerlukan akun, dan Gennium tidak melaporkan kegiatan Anda.
 
-- **Ringan.** Programnya sendiri sekitar 4 MB. Tab yang ditinggalkan akan tidur, dan Anda yang menentukan seberapa banyak memori boleh dipakai Gennium.
+- **Ringan.** Programnya sendiri sekitar 5 MB. Tab yang ditinggalkan akan tidur, dan Anda yang menentukan seberapa banyak memori boleh dipakai Gennium.
 - **Aman.** Iklan dan pelacak diblokir sejak awal, situs dibuka lewat HTTPS lebih dulu, DNS dapat dienkripsi, dan Gennium tidak mengirim data pemakaian.
 - **Sadar jejak karbon.** Di sebelah meter memori terlihat berapa gram CO₂ yang diwakili data hari ini.
 - **Privat saat diperlukan.** Tab Meteor menutup sendiri setelah 5 sampai 60 menit beserta riwayat dan cookie-nya.
-- **Lengkap.** Mode baca, penerjemah, video di jendela kecil, unduhan yang bisa dijeda dan dilanjutkan, profil, serta ekstensi dari Chrome Web Store.
+- **Lengkap.** Mode baca, penerjemah, video di jendela kecil, unduhan yang bisa dijeda dan dilanjutkan, profil, kontainer untuk beberapa akun di satu situs, serta ekstensi dari Chrome Web Store.
+- **Terbuka untuk agen AI.** Claude Code, Codex, dan lainnya dapat bekerja di tabnya sendiri setelah Anda menyalakannya dan mengizinkan tiap situs.
 - **Dalam 23 bahasa**, termasuk yang ditulis dari kanan ke kiri.
 
 **Dapatkan:** [macOS](#download) · [Windows](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.msi) · [Windows, tanpa pemasangan](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium-Portable.zip) · [Linux](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.deb)<br>
@@ -47,27 +48,30 @@ macOS dan Windows sudah tersedia sekarang. Linux tersedia sebagai pratinjau.
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. Jam, kotak pencarian, dan bookmark Anda di bawah langit yang berubah mengikuti waktu."></td>
-<td width="46%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. Halaman yang sama. Planetnya makin bercahaya saat Gennium memakai lebih banyak memori."></td>
+<td width="54%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. Satu kotak untuk mencari, membuka alamat, pindah ke tab yang terbuka, atau menjalankan perintah, dengan bookmark dan halaman terakhir di bawahnya."></td>
+<td width="46%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. Halaman yang sama pada malam hari, dengan bintang di atas planetnya."></td>
 </tr>
 <tr>
-<td><b>macOS.</b> Jam, kotak pencarian, dan bookmark Anda di bawah langit yang berubah mengikuti waktu.</td>
-<td><b>Windows.</b> Halaman yang sama. Planetnya makin bercahaya saat Gennium memakai lebih banyak memori.</td>
+<td><b>Windows.</b> Satu kotak untuk mencari, membuka alamat, pindah ke tab yang terbuka, atau menjalankan perintah, dengan bookmark dan halaman terakhir di bawahnya.</td>
+<td><b>macOS.</b> Halaman yang sama pada malam hari, dengan bintang di atas planetnya.</td>
 </tr>
 </table>
 
 ### 2 · Tab seperti planet
 
-<img src="../../docs/assets/readme/tabs.webp" alt="Tab seperti planet" width="100%">
-
-Tab yang sedang dibuka adalah planet bercincin. Saat halaman dimuat, sebuah bulan mengitari cincinnya. Bulan sabit menandai tab yang tidur dan menghemat memori, dan tab dalam satu grup terhubung seperti rasi bintang.
+<table>
+<tr>
+<td width="46%"><img src="../../docs/assets/readme/tabs.webp" alt="Tab seperti planet"></td>
+<td>Tab yang sedang dibuka adalah planet bercincin. Saat halaman dimuat, sebuah bulan mengitari cincinnya. Bulan sabit menandai tab yang tidur dan menghemat memori, dan tab dalam satu grup terhubung seperti rasi bintang. Tab berada di samping atau, bila Anda lebih suka, di atas. Tiap tab menunjukkan berapa megabita yang dipakainya, dan bilah di bawah menjumlahkannya terhadap batas Anda.</td>
+</tr>
+</table>
 
 ### 3 · Jejak karbon
 
 <table>
 <tr>
 <td width="46%"><img src="../../docs/assets/readme/footprint.webp" alt="Jejak karbon"></td>
-<td>Klik daun di toolbar untuk melihat hari ini, 30 hari terakhir, dan cara menghitungnya. Datanya dihitung sungguhan. Pengubahannya menjadi CO₂ adalah perkiraan menurut <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a>: sekitar 148 gram untuk tiap gigabita.</td>
+<td>Klik daun untuk melihat hari ini, 30 hari terakhir, dan cara menghitungnya. Datanya dihitung sungguhan. Pengubahannya menjadi CO₂ adalah perkiraan menurut <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a>: sekitar 148 gram untuk tiap gigabita.</td>
 </tr>
 </table>
 
@@ -75,12 +79,12 @@ Tab yang sedang dibuka adalah planet bercincin. Saat halaman dimuat, sebuah bula
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Mode gelap, dengan tab di samping. Situs tanpa mode gelap juga dapat digelapkan."></td>
-<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Dua belas tema dan enam wallpaper, atau gambar Anda sendiri."></td>
+<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Mode gelap. Situs tanpa mode gelap juga dapat digelapkan."></td>
+<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Enam wallpaper, atau gambar Anda sendiri."></td>
 </tr>
 <tr>
-<td><b>Mode gelap, dengan tab di samping.</b> Situs tanpa mode gelap juga dapat digelapkan.</td>
-<td><b>Dua belas tema dan enam wallpaper</b>, atau gambar Anda sendiri.</td>
+<td><b>Mode gelap.</b> Situs tanpa mode gelap juga dapat digelapkan.</td>
+<td><b>Enam wallpaper</b>, atau gambar Anda sendiri.</td>
 </tr>
 </table>
 

@@ -87,7 +87,7 @@ def readme(lang):
         "title": re.search(r"<b>([^<]+)</b><br>\n(.*?)</p>", head, re.S).groups(),
         "intro": next(p for p in paragraphs(head) if not p.startswith(("<", "-", "**"))),
         "points": [(a, b[:1].upper() + b[1:]) for a, b in (re.match(r"- \*\*(.+?)\*\*[.。।,،、，]?\s*(.*)", l).groups() for l in head.split("\n") if l.startswith("- **"))],
-        "tabs": paragraphs(shows[1])[0], "carbon": cells(shows[2])[0], "dark": cells(shows[3])[0], "look": cells(shows[3])[1],
+        "start": cells(shows[0])[0], "tabs": cells(shows[1])[0], "carbon": cells(shows[2])[0], "dark": cells(shows[3])[0], "look": cells(shows[3])[1],
         "why": (why[0], rows(why[1]), paragraphs(why[1])[-1]),
         "get": (get[0], rows(get[1]), paragraphs(get[1]), folds(get[1])),
         "how": (how[0], paragraphs(how[1])[0]), "faq": (faq[0], folds(faq[1])), "privacy": (privacy[0], paragraphs(privacy[1])),
@@ -184,9 +184,10 @@ def page(lang, base):
 <main>
 <section class="intro"><p>{inline(r['intro'])}</p><dl>{points}</dl></section>
 <section class="shows">
-<figure class="wide">{img('tabs.webp', 1800, 180, r['tabs'])}<figcaption>{inline(r['tabs'])}</figcaption></figure>
-<figure>{img('dark-side.webp', 1400, 910, r['dark'])}<figcaption>{inline(r['dark'])}</figcaption></figure>
-<figure>{img('footprint.webp', 760, 385, r['carbon'])}<figcaption>{inline(r['carbon'])}</figcaption></figure>
+<figure>{img('start-windows.webp', 1400, 900, r['start'])}<figcaption>{inline(r['start'])}</figcaption></figure>
+<figure>{img('tabs.webp', 700, 500, r['tabs'])}<figcaption>{inline(r['tabs'])}</figcaption></figure>
+<figure>{img('dark-side.webp', 1400, 828, r['dark'])}<figcaption>{inline(r['dark'])}</figcaption></figure>
+<figure>{img('footprint.webp', 700, 370, r['carbon'])}<figcaption>{inline(r['carbon'])}</figcaption></figure>
 </section>
 <section id="why"><h2>{inline(r['why'][0])}</h2>
 <div class="scroll"><table class="bars"><thead><tr><td></td>{''.join(f'<th scope=col>{inline(c)}</th>' for c in r['why'][1][0][1:])}</tr></thead><tbody>{bars}</tbody></table></div>
@@ -211,7 +212,7 @@ def main():
     os.makedirs(os.path.join(out, "img"))
     for f in os.listdir(os.path.join(ROOT, "site")):
         shutil.copy(os.path.join(ROOT, "site", f), out)
-    for f in ("tabs.webp", "dark-side.webp", "footprint.webp", "hero-dark.webp"):
+    for f in ("start-windows.webp", "tabs.webp", "dark-side.webp", "footprint.webp", "hero-dark.webp"):
         shutil.copy(os.path.join(ROOT, "docs", "assets", "readme", f), os.path.join(out, "img"))
     for l in WORDS:
         d = out if l == "en" else os.path.join(out, l)

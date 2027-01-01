@@ -61,7 +61,7 @@ For anything larger than a small fix, open an issue first so we can agree on the
 | `setup/` | The installer and uninstaller for Windows, and the installers in one line for all systems: `install.sh` and `install.ps1`, which every build tries with `try.sh` |
 | `assets/` | Icons (made by `tools/icons.py`; those of the interface are lines in `icons.txt`), the ad blocker, and the texts of the interface |
 | `store/` | Packaging for the Microsoft Store |
-| `site/` | The look of [the website](https://mubaroqadb.github.io/Gennium/); `tools/site.py` makes its pages from the README files |
+| `site/` | The look of [the website](https://mubaroqadb.github.io/Gennium/); `tools/site.py` makes its pages from the README files, and `tools/land.py` its landscape |
 | `docs/` | The README in other languages with its pictures, and designs for larger changes, such as [the extension store](docs/extension-store.md) |
 
 ## Extensions in the store

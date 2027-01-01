@@ -27,13 +27,14 @@ Avec son propre ciel et un compteur de l’empreinte carbone de votre navigation
   <a href="#development"><b>Développement</b></a>
 </p>
 
-Gennium est un navigateur gratuit et open source pour tous les jours. Il s’ouvre vite, bloque les publicités dès la première page et montre dans la barre d’outils ce que coûte votre navigation : la mémoire de l’ordinateur et le CO₂ des données chargées. Aucun compte n’est nécessaire, et Gennium ne rapporte pas ce que vous faites.
+Gennium est un navigateur gratuit et open source pour tous les jours. Il s’ouvre vite, bloque les publicités dès la première page et montre toujours ce que coûte votre navigation : la mémoire de l’ordinateur et le CO₂ des données chargées. Aucun compte n’est nécessaire, et Gennium ne rapporte pas ce que vous faites.
 
-- **Léger.** Le programme lui-même pèse environ 4 Mo. Les onglets délaissés se mettent en veille, et vous décidez de la mémoire que Gennium peut utiliser.
+- **Léger.** Le programme lui-même pèse environ 5 Mo. Les onglets délaissés se mettent en veille, et vous décidez de la mémoire que Gennium peut utiliser.
 - **Sûr.** Publicités et traqueurs sont bloqués dès le départ, les sites s’ouvrent d’abord en HTTPS, le DNS peut être chiffré et Gennium n’envoie aucune donnée d’utilisation.
 - **Conscient de son empreinte.** À côté du compteur de mémoire, vous voyez combien de grammes de CO₂ représentent les données du jour.
 - **Privé quand vous le voulez.** Un onglet Météore se ferme tout seul après 5 à 60 minutes et emporte son historique et ses cookies.
-- **Complet.** Mode lecture, traducteur, vidéo dans une petite fenêtre, téléchargements avec pause et reprise, profils et extensions du Chrome Web Store.
+- **Complet.** Mode lecture, traducteur, vidéo dans une petite fenêtre, téléchargements avec pause et reprise, profils, conteneurs pour plusieurs comptes sur un même site et extensions du Chrome Web Store.
+- **Ouvert aux agents IA.** Claude Code, Codex et d’autres peuvent travailler dans leurs propres onglets, une fois que vous les activez et autorisez chaque site.
 - **En 23 langues**, y compris de droite à gauche.
 
 **L’obtenir :** [macOS](#download) · [Windows](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.msi) · [Windows, sans installation](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium-Portable.zip) · [Linux](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.deb)<br>
@@ -47,27 +48,30 @@ macOS et Windows sont déjà disponibles. Linux est proposé en avant-première.
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. Une horloge, un champ de recherche et vos favoris sous un ciel qui change avec l’heure."></td>
-<td width="46%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. La même page. La planète brille quand Gennium utilise plus de mémoire."></td>
+<td width="54%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. Un seul champ pour chercher, ouvrir une adresse, passer à un onglet ouvert ou lancer une commande, avec vos favoris et les dernières pages juste en dessous."></td>
+<td width="46%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. La même page la nuit, avec des étoiles au-dessus de la planète."></td>
 </tr>
 <tr>
-<td><b>macOS.</b> Une horloge, un champ de recherche et vos favoris sous un ciel qui change avec l’heure.</td>
-<td><b>Windows.</b> La même page. La planète brille quand Gennium utilise plus de mémoire.</td>
+<td><b>Windows.</b> Un seul champ pour chercher, ouvrir une adresse, passer à un onglet ouvert ou lancer une commande, avec vos favoris et les dernières pages juste en dessous.</td>
+<td><b>macOS.</b> La même page la nuit, avec des étoiles au-dessus de la planète.</td>
 </tr>
 </table>
 
 ### 2 · Des onglets comme des planètes
 
-<img src="../../docs/assets/readme/tabs.webp" alt="Des onglets comme des planètes" width="100%">
-
-L’onglet actif est une planète avec un anneau. Pendant le chargement d’une page, une lune parcourt l’anneau. Un croissant signale les onglets en veille, qui économisent la mémoire, et les onglets d’un groupe sont reliés comme une constellation.
+<table>
+<tr>
+<td width="46%"><img src="../../docs/assets/readme/tabs.webp" alt="Des onglets comme des planètes"></td>
+<td>L’onglet actif est une planète avec un anneau. Pendant le chargement d’une page, une lune parcourt l’anneau. Un croissant signale les onglets en veille, qui économisent la mémoire, et les onglets d’un groupe sont reliés comme une constellation. Les onglets se trouvent sur le côté ou, si vous préférez, en haut. Chacun indique combien de mégaoctets il occupe, et la barre du bas en fait le total par rapport à votre limite.</td>
+</tr>
+</table>
 
 ### 3 · Empreinte carbone
 
 <table>
 <tr>
 <td width="46%"><img src="../../docs/assets/readme/footprint.webp" alt="Empreinte carbone"></td>
-<td>Cliquez sur la feuille dans la barre d’outils pour voir la journée, les 30 derniers jours et la méthode de calcul. Les données sont comptées, pas devinées. Leur conversion en CO₂ est une estimation selon le <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a> : environ 148 grammes par gigaoctet.</td>
+<td>Cliquez sur la feuille pour voir la journée, les 30 derniers jours et la méthode de calcul. Les données sont comptées, pas devinées. Leur conversion en CO₂ est une estimation selon le <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a> : environ 148 grammes par gigaoctet.</td>
 </tr>
 </table>
 
@@ -75,12 +79,12 @@ L’onglet actif est une planète avec un anneau. Pendant le chargement d’une 
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Mode sombre, avec les onglets sur le côté. Les sites sans mode sombre peuvent aussi s’assombrir."></td>
-<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Douze thèmes et six fonds d’écran, ou votre propre image."></td>
+<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Mode sombre. Les sites sans mode sombre peuvent aussi s’assombrir."></td>
+<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Six fonds d’écran, ou votre propre image."></td>
 </tr>
 <tr>
-<td><b>Mode sombre, avec les onglets sur le côté.</b> Les sites sans mode sombre peuvent aussi s’assombrir.</td>
-<td><b>Douze thèmes et six fonds d’écran</b>, ou votre propre image.</td>
+<td><b>Mode sombre.</b> Les sites sans mode sombre peuvent aussi s’assombrir.</td>
+<td><b>Six fonds d’écran</b>, ou votre propre image.</td>
 </tr>
 </table>
 

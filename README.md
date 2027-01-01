@@ -27,13 +27,14 @@ With a sky of its own and a meter for the carbon footprint of your browsing.</p>
   <a href="#development"><b>Development</b></a>
 </p>
 
-Gennium is a free, open-source browser for everyday use. It opens fast, blocks ads from the first page on, and shows in the toolbar what your browsing costs: the memory of your computer and the CO₂ of the data you load. You do not need an account, and Gennium does not report what you do.
+Gennium is a free, open-source browser for everyday use. It opens fast, blocks ads from the first page on, and always shows what your browsing costs: the memory of your computer and the CO₂ of the data you load. You do not need an account, and Gennium does not report what you do.
 
-- **Light.** The program itself is about 4 MB. Tabs you leave alone go to sleep, and you decide how much memory Gennium may use.
+- **Light.** The program itself is about 5 MB. Tabs you leave alone go to sleep, and you decide how much memory Gennium may use.
 - **Safe.** Ads and trackers are blocked from the start, sites open over HTTPS first, DNS can be encrypted, and Gennium sends no usage data.
 - **Aware of its footprint.** Next to the memory meter you see how many grams of CO₂ the data of today stands for.
 - **Private when you want.** A Meteor tab closes itself after 5 to 60 minutes and takes its history and cookies with it.
-- **Complete.** Reader view, translator, video in a small window, downloads that pause and resume, profiles, and extensions from the Chrome Web Store.
+- **Complete.** Reader view, translator, video in a small window, downloads that pause and resume, profiles, containers for several accounts on one website, and extensions from the Chrome Web Store.
+- **Open to AI agents.** Claude Code, Codex, and others can work in tabs of their own, once you switch them on and allow each website.
 - **In 23 languages**, also from right to left.
 
 **Get it:** [macOS](#download) · [Windows](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.msi) · [Windows, without installing](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium-Portable.zip) · [Linux](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.deb)<br>
@@ -45,27 +46,30 @@ macOS and Windows are ready now. Linux is here as a preview.
 
 <table>
 <tr>
-<td width="54%"><img src="docs/assets/readme/start-macos.webp" alt="macOS. A clock, a search box, and your bookmarks under a sky that changes with the time of day."></td>
-<td width="46%"><img src="docs/assets/readme/start-windows.webp" alt="Windows. The same page. The planet glows as Gennium uses more memory."></td>
+<td width="54%"><img src="docs/assets/readme/start-windows.webp" alt="Windows. One box to search, open an address, switch to an open tab, or run a command, with your bookmarks and the latest pages below it."></td>
+<td width="46%"><img src="docs/assets/readme/start-macos.webp" alt="macOS. The same page at night, with stars above the planet."></td>
 </tr>
 <tr>
-<td><b>macOS.</b> A clock, a search box, and your bookmarks under a sky that changes with the time of day.</td>
-<td><b>Windows.</b> The same page. The planet glows as Gennium uses more memory.</td>
+<td><b>Windows.</b> One box to search, open an address, switch to an open tab, or run a command, with your bookmarks and the latest pages below it.</td>
+<td><b>macOS.</b> The same page at night, with stars above the planet.</td>
 </tr>
 </table>
 
 ### 2 · Tabs like planets
 
-<img src="docs/assets/readme/tabs.webp" alt="Tabs like planets" width="100%">
-
-The tab in front is a planet with a ring. While a page loads, a moon runs along the ring. A crescent marks tabs that are asleep and save memory, and the tabs of a group are joined like a constellation.
+<table>
+<tr>
+<td width="46%"><img src="docs/assets/readme/tabs.webp" alt="Tabs like planets"></td>
+<td>The tab in front is a planet with a ring. While a page loads, a moon runs along the ring. A crescent marks tabs that are asleep and save memory, and the tabs of a group are joined like a constellation. The tabs stand at the side or, if you prefer, on top. Each one tells how many megabytes it takes, and the bar at the bottom adds them up against your limit.</td>
+</tr>
+</table>
 
 ### 3 · Carbon footprint
 
 <table>
 <tr>
 <td width="46%"><img src="docs/assets/readme/footprint.webp" alt="Carbon footprint"></td>
-<td>Click the leaf in the toolbar to see today, the last 30 days, and how it is calculated. The data is counted, not guessed. Turning it into CO₂ is an estimate after the <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a>: about 148 grams for each gigabyte.</td>
+<td>Click the leaf to see today, the last 30 days, and how it is calculated. The data is counted, not guessed. Turning it into CO₂ is an estimate after the <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a>: about 148 grams for each gigabyte.</td>
 </tr>
 </table>
 
@@ -73,12 +77,12 @@ The tab in front is a planet with a ring. While a page loads, a moon runs along 
 
 <table>
 <tr>
-<td width="54%"><img src="docs/assets/readme/dark-side.webp" alt="Dark mode, with the tabs on the side. Websites without a dark mode can turn dark too."></td>
-<td width="46%"><img src="docs/assets/readme/settings-windows.webp" alt="Twelve themes and six wallpapers, or a picture of your own."></td>
+<td width="54%"><img src="docs/assets/readme/dark-side.webp" alt="Dark mode. Websites without a dark mode can turn dark too."></td>
+<td width="46%"><img src="docs/assets/readme/settings-windows.webp" alt="Six wallpapers, or a picture of your own."></td>
 </tr>
 <tr>
-<td><b>Dark mode, with the tabs on the side.</b> Websites without a dark mode can turn dark too.</td>
-<td><b>Twelve themes and six wallpapers</b>, or a picture of your own.</td>
+<td><b>Dark mode.</b> Websites without a dark mode can turn dark too.</td>
+<td><b>Six wallpapers</b>, or a picture of your own.</td>
 </tr>
 </table>
 

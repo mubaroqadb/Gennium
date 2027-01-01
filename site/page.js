@@ -1,7 +1,4 @@
-// The sky for this hour, the file for this computer, and what this page weighs. Nothing is sent and nothing is stored.
-const hour = new Date().getHours();
-document.documentElement.dataset.sky = hour >= 5 && hour < 10 ? 0 : hour >= 10 && hour < 16 ? 1 : hour >= 16 && hour < 19 ? 2 : 3;
-
+// The file for this computer, and what this page weighs. Nothing is sent and nothing is stored.
 document.addEventListener('DOMContentLoaded', () => {
 	const all = (what) => document.querySelectorAll(what);
 	const agent = navigator.userAgent;

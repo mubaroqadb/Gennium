@@ -27,13 +27,14 @@ Kendi gökyüzü ve gezinmenizin karbon ayak izini gösteren bir ölçeriyle.</p
   <a href="#development"><b>Geliştirme</b></a>
 </p>
 
-Gennium, her gün kullanım için ücretsiz ve açık kaynaklı bir tarayıcıdır. Hızlı açılır, reklamları ilk sayfadan itibaren engeller ve gezinmenizin bedelini araç çubuğunda gösterir: bilgisayarınızın belleği ve yüklediğiniz verinin CO₂ karşılığı. Hesap gerekmez ve Gennium ne yaptığınızı kimseye bildirmez.
+Gennium, her gün kullanım için ücretsiz ve açık kaynaklı bir tarayıcıdır. Hızlı açılır, reklamları ilk sayfadan itibaren engeller ve gezinmenizin bedelini her zaman gösterir: bilgisayarınızın belleği ve yüklediğiniz verinin CO₂ karşılığı. Hesap gerekmez ve Gennium ne yaptığınızı kimseye bildirmez.
 
-- **Hafif.** Programın kendisi yaklaşık 4 MB. Bıraktığınız sekmeler uyur ve Gennium’un ne kadar bellek kullanabileceğine siz karar verirsiniz.
+- **Hafif.** Programın kendisi yaklaşık 5 MB. Bıraktığınız sekmeler uyur ve Gennium’un ne kadar bellek kullanabileceğine siz karar verirsiniz.
 - **Güvenli.** Reklamlar ve izleyiciler baştan engellenir, siteler önce HTTPS ile açılır, DNS şifrelenebilir ve Gennium kullanım verisi göndermez.
 - **Ayak izinin farkında.** Bellek ölçerin yanında bugünkü verinin kaç gram CO₂ ettiğini görürsünüz.
 - **İstediğinizde özel.** Meteor sekmesi 5 ila 60 dakika sonra kendini kapatır, geçmişini ve çerezlerini de götürür.
-- **Eksiksiz.** Okuyucu modu, çevirmen, küçük pencerede video, duraklatılıp sürdürülen indirmeler, profiller ve Chrome Web Store uzantıları.
+- **Eksiksiz.** Okuyucu modu, çevirmen, küçük pencerede video, duraklatılıp sürdürülen indirmeler, profiller, aynı sitede birden çok hesap için kapsayıcılar ve Chrome Web Store uzantıları.
+- **Yapay zekâ ajanlarına açık.** Claude Code, Codex ve diğerleri, siz açtığınızda ve her siteye izin verdiğinizde kendi sekmelerinde çalışabilir.
 - **23 dilde**, sağdan sola yazılanlar dahil.
 
 **Edinin:** [macOS](#download) · [Windows](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.msi) · [Windows, kurulumsuz](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium-Portable.zip) · [Linux](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.deb)<br>
@@ -47,27 +48,30 @@ macOS ve Windows şimdiden hazır. Linux önizleme olarak sunuluyor.
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. Günün saatine göre değişen bir gökyüzünün altında saat, arama kutusu ve yer imleriniz."></td>
-<td width="46%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. Aynı sayfa. Gennium daha çok bellek kullandıkça gezegen parlar."></td>
+<td width="54%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. Arama, adres açma, açık bir sekmeye geçme ve komutlar için tek kutu; hemen altında yer imleriniz ve son sayfalar."></td>
+<td width="46%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. Aynı sayfa geceleyin, gezegenin üstünde yıldızlarla."></td>
 </tr>
 <tr>
-<td><b>macOS.</b> Günün saatine göre değişen bir gökyüzünün altında saat, arama kutusu ve yer imleriniz.</td>
-<td><b>Windows.</b> Aynı sayfa. Gennium daha çok bellek kullandıkça gezegen parlar.</td>
+<td><b>Windows.</b> Arama, adres açma, açık bir sekmeye geçme ve komutlar için tek kutu; hemen altında yer imleriniz ve son sayfalar.</td>
+<td><b>macOS.</b> Aynı sayfa geceleyin, gezegenin üstünde yıldızlarla.</td>
 </tr>
 </table>
 
 ### 2 · Gezegen gibi sekmeler
 
-<img src="../../docs/assets/readme/tabs.webp" alt="Gezegen gibi sekmeler" width="100%">
-
-Öndeki sekme halkalı bir gezegendir. Sayfa yüklenirken halkada bir ay dolaşır. Hilal, bellek tasarrufu için uyuyan sekmeleri gösterir; bir grubun sekmeleri ise takımyıldız gibi birbirine bağlanır.
+<table>
+<tr>
+<td width="46%"><img src="../../docs/assets/readme/tabs.webp" alt="Gezegen gibi sekmeler"></td>
+<td>Öndeki sekme halkalı bir gezegendir. Sayfa yüklenirken halkada bir ay dolaşır. Hilal, bellek tasarrufu için uyuyan sekmeleri gösterir; bir grubun sekmeleri ise takımyıldız gibi birbirine bağlanır. Sekmeler yanda ya da isterseniz üstte durur. Her biri kaç megabayt kullandığını gösterir, alttaki çubuk da bunları sınırınıza göre toplar.</td>
+</tr>
+</table>
 
 ### 3 · Karbon ayak izi
 
 <table>
 <tr>
 <td width="46%"><img src="../../docs/assets/readme/footprint.webp" alt="Karbon ayak izi"></td>
-<td>Bugünü, son 30 günü ve hesabın nasıl yapıldığını görmek için araç çubuğundaki yaprağa tıklayın. Veri tahmin edilmez, sayılır. CO₂ karşılığı ise <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a> yöntemine göre bir tahmindir: gigabayt başına yaklaşık 148 gram.</td>
+<td>Bugünü, son 30 günü ve hesabın nasıl yapıldığını görmek için yaprağa tıklayın. Veri tahmin edilmez, sayılır. CO₂ karşılığı ise <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a> yöntemine göre bir tahmindir: gigabayt başına yaklaşık 148 gram.</td>
 </tr>
 </table>
 
@@ -75,12 +79,12 @@ macOS ve Windows şimdiden hazır. Linux önizleme olarak sunuluyor.
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Koyu mod, sekmeler yanda. Koyu modu olmayan siteler de koyulaşabilir."></td>
-<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="On iki tema ve altı duvar kâğıdı ya da kendi resminiz."></td>
+<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Koyu mod. Koyu modu olmayan siteler de koyulaşabilir."></td>
+<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Altı duvar kâğıdı ya da kendi resminiz."></td>
 </tr>
 <tr>
-<td><b>Koyu mod, sekmeler yanda.</b> Koyu modu olmayan siteler de koyulaşabilir.</td>
-<td><b>On iki tema ve altı duvar kâğıdı</b> ya da kendi resminiz.</td>
+<td><b>Koyu mod.</b> Koyu modu olmayan siteler de koyulaşabilir.</td>
+<td><b>Altı duvar kâğıdı</b> ya da kendi resminiz.</td>
 </tr>
 </table>
 

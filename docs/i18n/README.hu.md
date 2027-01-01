@@ -27,13 +27,14 @@ Saját égbolttal és a böngészésed szénlábnyomát mutató mérővel.</p>
   <a href="#development"><b>Fejlesztés</b></a>
 </p>
 
-A Gennium ingyenes, nyílt forráskódú böngésző a mindennapokra. Gyorsan megnyílik, az első oldaltól letiltja a hirdetéseket, és az eszköztáron megmutatja, mibe kerül a böngészés: a számítógép memóriájába és a betöltött adatok CO₂-kibocsátásába. Nem kell hozzá fiók, és a Gennium senkinek sem jelenti, mit csinálsz.
+A Gennium ingyenes, nyílt forráskódú böngésző a mindennapokra. Gyorsan megnyílik, az első oldaltól letiltja a hirdetéseket, és mindig megmutatja, mibe kerül a böngészés: a számítógép memóriájába és a betöltött adatok CO₂-kibocsátásába. Nem kell hozzá fiók, és a Gennium senkinek sem jelenti, mit csinálsz.
 
-- **Könnyű.** Maga a program körülbelül 4 MB. A magukra hagyott lapok elalszanak, és te döntöd el, mennyi memóriát használhat a Gennium.
+- **Könnyű.** Maga a program körülbelül 5 MB. A magukra hagyott lapok elalszanak, és te döntöd el, mennyi memóriát használhat a Gennium.
 - **Biztonságos.** A hirdetések és követők kezdettől le vannak tiltva, a webhelyek először HTTPS-en nyílnak meg, a DNS titkosítható, és a Gennium nem küld használati adatokat.
 - **Ismeri a lábnyomát.** A memóriamérő mellett látod, hány gramm CO₂-nek felelnek meg a mai adatok.
 - **Privát, amikor szeretnéd.** A Meteor lap 5–60 perc után magától bezárul, és viszi magával az előzményeit és a sütijeit.
-- **Teljes.** Olvasó mód, fordító, videó kis ablakban, szüneteltethető és folytatható letöltések, profilok, valamint bővítmények a Chrome Web Store-ból.
+- **Teljes.** Olvasó mód, fordító, videó kis ablakban, szüneteltethető és folytatható letöltések, profilok, konténerek több fiókhoz ugyanazon a webhelyen, valamint bővítmények a Chrome Web Store-ból.
+- **Nyitott az MI-ügynökök előtt.** A Claude Code, a Codex és mások saját lapokon dolgozhatnak, ha bekapcsolod őket, és minden webhelyet engedélyezel.
 - **23 nyelven**, jobbról balra írva is.
 
 **Szerezd be:** [macOS](#download) · [Windows](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.msi) · [Windows, telepítés nélkül](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium-Portable.zip) · [Linux](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.deb)<br>
@@ -47,27 +48,30 @@ A macOS és a Windows már elérhető. A Linux előzetes változatként érhető
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. Óra, keresőmező és a könyvjelzőid egy égbolt alatt, amely a napszakkal változik."></td>
-<td width="46%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. Ugyanaz az oldal. A bolygó izzik, ahogy a Gennium több memóriát használ."></td>
+<td width="54%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. Egyetlen mező kereséshez, címek megnyitásához, nyitott lapra váltáshoz és parancsokhoz, alatta a könyvjelzőid és a legutóbbi oldalak."></td>
+<td width="46%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. Ugyanaz az oldal éjszaka, csillagokkal a bolygó fölött."></td>
 </tr>
 <tr>
-<td><b>macOS.</b> Óra, keresőmező és a könyvjelzőid egy égbolt alatt, amely a napszakkal változik.</td>
-<td><b>Windows.</b> Ugyanaz az oldal. A bolygó izzik, ahogy a Gennium több memóriát használ.</td>
+<td><b>Windows.</b> Egyetlen mező kereséshez, címek megnyitásához, nyitott lapra váltáshoz és parancsokhoz, alatta a könyvjelzőid és a legutóbbi oldalak.</td>
+<td><b>macOS.</b> Ugyanaz az oldal éjszaka, csillagokkal a bolygó fölött.</td>
 </tr>
 </table>
 
 ### 2 · Lapok, mint a bolygók
 
-<img src="../../docs/assets/readme/tabs.webp" alt="Lapok, mint a bolygók" width="100%">
-
-Az elöl lévő lap gyűrűs bolygó. Amíg egy oldal töltődik, hold kering a gyűrűn. A holdsarló a memóriát kímélő, alvó lapokat jelöli, egy csoport lapjait pedig csillagképként köti össze egy vonal.
+<table>
+<tr>
+<td width="46%"><img src="../../docs/assets/readme/tabs.webp" alt="Lapok, mint a bolygók"></td>
+<td>Az elöl lévő lap gyűrűs bolygó. Amíg egy oldal töltődik, hold kering a gyűrűn. A holdsarló a memóriát kímélő, alvó lapokat jelöli, egy csoport lapjait pedig csillagképként köti össze egy vonal. A lapok oldalt állnak, vagy ha úgy jobban tetszik, felül. Mindegyik jelzi, hány megabájtot foglal, az alsó sáv pedig a korláthoz mérve összeadja őket.</td>
+</tr>
+</table>
 
 ### 3 · Szénlábnyom
 
 <table>
 <tr>
 <td width="46%"><img src="../../docs/assets/readme/footprint.webp" alt="Szénlábnyom"></td>
-<td>Kattints az eszköztáron a levélre a mai nap, az elmúlt 30 nap és a számítás módja megtekintéséhez. Az adat mért, nem becsült. Az átváltás CO₂-re becslés a <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a> szerint: körülbelül 148 gramm gigabájtonként.</td>
+<td>Kattints a levélre a mai nap, az elmúlt 30 nap és a számítás módja megtekintéséhez. Az adat mért, nem becsült. Az átváltás CO₂-re becslés a <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a> szerint: körülbelül 148 gramm gigabájtonként.</td>
 </tr>
 </table>
 
@@ -75,12 +79,12 @@ Az elöl lévő lap gyűrűs bolygó. Amíg egy oldal töltődik, hold kering a 
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Sötét mód, oldalt lévő lapokkal. A sötét mód nélküli webhelyek is elsötétíthetők."></td>
-<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Tizenkét téma és hat háttérkép, vagy egy saját kép."></td>
+<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Sötét mód. A sötét mód nélküli webhelyek is elsötétíthetők."></td>
+<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Hat háttérkép, vagy egy saját kép."></td>
 </tr>
 <tr>
-<td><b>Sötét mód, oldalt lévő lapokkal.</b> A sötét mód nélküli webhelyek is elsötétíthetők.</td>
-<td><b>Tizenkét téma és hat háttérkép</b>, vagy egy saját kép.</td>
+<td><b>Sötét mód.</b> A sötét mód nélküli webhelyek is elsötétíthetők.</td>
+<td><b>Hat háttérkép</b>, vagy egy saját kép.</td>
 </tr>
 </table>
 

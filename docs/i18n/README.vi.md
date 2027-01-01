@@ -27,13 +27,14 @@ Có bầu trời riêng và đồng hồ đo dấu chân carbon khi bạn lướ
   <a href="#development"><b>Phát triển</b></a>
 </p>
 
-Gennium là trình duyệt miễn phí, mã nguồn mở dùng hằng ngày. Nó mở nhanh, chặn quảng cáo từ trang đầu tiên và cho thấy trên thanh công cụ việc lướt web tốn những gì: bộ nhớ máy tính và lượng CO₂ của dữ liệu đã tải. Bạn không cần tài khoản, và Gennium không báo cho ai biết bạn làm gì.
+Gennium là trình duyệt miễn phí, mã nguồn mở dùng hằng ngày. Nó mở nhanh, chặn quảng cáo từ trang đầu tiên và luôn cho thấy việc lướt web tốn những gì: bộ nhớ máy tính và lượng CO₂ của dữ liệu đã tải. Bạn không cần tài khoản, và Gennium không báo cho ai biết bạn làm gì.
 
-- **Nhẹ.** Bản thân chương trình chỉ khoảng 4 MB. Những tab bạn để yên sẽ ngủ, và bạn quyết định Gennium được dùng bao nhiêu bộ nhớ.
+- **Nhẹ.** Bản thân chương trình chỉ khoảng 5 MB. Những tab bạn để yên sẽ ngủ, và bạn quyết định Gennium được dùng bao nhiêu bộ nhớ.
 - **An toàn.** Quảng cáo và trình theo dõi bị chặn ngay từ đầu, trang web mở qua HTTPS trước, DNS có thể được mã hóa, và Gennium không gửi dữ liệu sử dụng.
 - **Biết dấu chân của mình.** Cạnh đồng hồ bộ nhớ, bạn thấy dữ liệu hôm nay tương ứng bao nhiêu gam CO₂.
 - **Riêng tư khi bạn muốn.** Tab Sao băng tự đóng sau 5 đến 60 phút, mang theo cả lịch sử và cookie của nó.
-- **Đầy đủ.** Chế độ đọc, trình dịch, video trong cửa sổ nhỏ, tải xuống có tạm dừng và tiếp tục, hồ sơ, cùng tiện ích từ Chrome Web Store.
+- **Đầy đủ.** Chế độ đọc, trình dịch, video trong cửa sổ nhỏ, tải xuống có tạm dừng và tiếp tục, hồ sơ, vùng chứa cho nhiều tài khoản trên cùng một trang web, cùng tiện ích từ Chrome Web Store.
+- **Mở cho tác nhân AI.** Claude Code, Codex và các tác nhân khác có thể làm việc trong tab riêng khi bạn bật chúng và cho phép từng trang web.
 - **Bằng 23 ngôn ngữ**, cả ngôn ngữ viết từ phải sang trái.
 
 **Tải về:** [macOS](#download) · [Windows](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.msi) · [Windows, không cần cài đặt](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium-Portable.zip) · [Linux](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.deb)<br>
@@ -47,27 +48,30 @@ macOS và Windows đã sẵn sàng. Linux có dưới dạng bản xem trước.
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. Đồng hồ, ô tìm kiếm và dấu trang của bạn dưới bầu trời thay đổi theo giờ trong ngày."></td>
-<td width="46%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. Cùng trang đó. Hành tinh sáng lên khi Gennium dùng nhiều bộ nhớ hơn."></td>
+<td width="54%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. Một ô duy nhất để tìm kiếm, mở địa chỉ, chuyển đến tab đang mở hoặc chạy lệnh, với dấu trang và các trang gần đây ngay bên dưới."></td>
+<td width="46%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. Cùng trang đó vào ban đêm, với những vì sao phía trên hành tinh."></td>
 </tr>
 <tr>
-<td><b>macOS.</b> Đồng hồ, ô tìm kiếm và dấu trang của bạn dưới bầu trời thay đổi theo giờ trong ngày.</td>
-<td><b>Windows.</b> Cùng trang đó. Hành tinh sáng lên khi Gennium dùng nhiều bộ nhớ hơn.</td>
+<td><b>Windows.</b> Một ô duy nhất để tìm kiếm, mở địa chỉ, chuyển đến tab đang mở hoặc chạy lệnh, với dấu trang và các trang gần đây ngay bên dưới.</td>
+<td><b>macOS.</b> Cùng trang đó vào ban đêm, với những vì sao phía trên hành tinh.</td>
 </tr>
 </table>
 
 ### 2 · Tab như những hành tinh
 
-<img src="../../docs/assets/readme/tabs.webp" alt="Tab như những hành tinh" width="100%">
-
-Tab đang mở là một hành tinh có vành đai. Khi trang đang tải, một mặt trăng chạy quanh vành đai. Trăng lưỡi liềm đánh dấu các tab đang ngủ để tiết kiệm bộ nhớ, và các tab cùng nhóm nối với nhau như một chòm sao.
+<table>
+<tr>
+<td width="46%"><img src="../../docs/assets/readme/tabs.webp" alt="Tab như những hành tinh"></td>
+<td>Tab đang mở là một hành tinh có vành đai. Khi trang đang tải, một mặt trăng chạy quanh vành đai. Trăng lưỡi liềm đánh dấu các tab đang ngủ để tiết kiệm bộ nhớ, và các tab cùng nhóm nối với nhau như một chòm sao. Các tab nằm ở bên cạnh hoặc ở trên nếu bạn thích. Mỗi tab cho biết nó dùng bao nhiêu megabyte, và thanh bên dưới cộng lại so với giới hạn của bạn.</td>
+</tr>
+</table>
 
 ### 3 · Dấu chân carbon
 
 <table>
 <tr>
 <td width="46%"><img src="../../docs/assets/readme/footprint.webp" alt="Dấu chân carbon"></td>
-<td>Nhấp vào chiếc lá trên thanh công cụ để xem hôm nay, 30 ngày qua và cách tính. Dữ liệu được đếm, không phải đoán. Việc quy đổi sang CO₂ là ước tính theo <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a>: khoảng 148 gam cho mỗi gigabyte.</td>
+<td>Nhấp vào chiếc lá để xem hôm nay, 30 ngày qua và cách tính. Dữ liệu được đếm, không phải đoán. Việc quy đổi sang CO₂ là ước tính theo <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a>: khoảng 148 gam cho mỗi gigabyte.</td>
 </tr>
 </table>
 
@@ -75,12 +79,12 @@ Tab đang mở là một hành tinh có vành đai. Khi trang đang tải, một
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Chế độ tối, với các tab ở bên cạnh. Những trang không có chế độ tối cũng có thể tối đi."></td>
-<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Mười hai chủ đề và sáu hình nền, hoặc ảnh của riêng bạn."></td>
+<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Chế độ tối. Những trang không có chế độ tối cũng có thể tối đi."></td>
+<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Sáu hình nền, hoặc ảnh của riêng bạn."></td>
 </tr>
 <tr>
-<td><b>Chế độ tối, với các tab ở bên cạnh.</b> Những trang không có chế độ tối cũng có thể tối đi.</td>
-<td><b>Mười hai chủ đề và sáu hình nền</b>, hoặc ảnh của riêng bạn.</td>
+<td><b>Chế độ tối.</b> Những trang không có chế độ tối cũng có thể tối đi.</td>
+<td><b>Sáu hình nền</b>, hoặc ảnh của riêng bạn.</td>
 </tr>
 </table>
 

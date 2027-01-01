@@ -27,13 +27,14 @@
   <a href="#development"><b>开发</b></a>
 </p>
 
-Gennium 是一款供日常使用的免费开源浏览器。它启动迅速，从第一个页面起就拦截广告，并在工具栏显示浏览的代价：电脑的内存，以及所加载数据的 CO₂。您不需要帐号，Gennium 也不会报告您的行为。
+Gennium 是一款供日常使用的免费开源浏览器。它启动迅速，从第一个页面起就拦截广告，并始终显示浏览的代价：电脑的内存，以及所加载数据的 CO₂。您不需要帐号，Gennium 也不会报告您的行为。
 
-- **轻巧。** 程序本身约 4 MB。闲置的标签页会休眠，Gennium 能用多少内存由您决定。
+- **轻巧。** 程序本身约 5 MB。闲置的标签页会休眠，Gennium 能用多少内存由您决定。
 - **安全。** 从一开始就拦截广告和跟踪器，网站优先通过 HTTPS 打开，DNS 可以加密，Gennium 不发送使用数据。
 - **了解自己的足迹。** 在内存表旁边，可以看到今天的数据相当于多少克 CO₂。
 - **需要时保持私密。** 流星标签页会在 5 到 60 分钟后自动关闭，并带走它的历史记录和 Cookie。
-- **功能齐全。** 阅读模式、翻译、小窗视频、可暂停和继续的下载、用户配置，以及来自 Chrome Web Store 的扩展程序。
+- **功能齐全。** 阅读模式、翻译、小窗视频、可暂停和继续的下载、用户配置、可在同一网站使用多个帐号的容器，以及来自 Chrome Web Store 的扩展程序。
+- **向 AI 智能体开放。** 在您开启并允许每个网站之后，Claude Code、Codex 等可以在自己的标签页中工作。
 - **支持 23 种语言**，包括从右到左书写的语言。
 
 **获取：** [macOS](#download) · [Windows](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.msi) · [Windows 免安装版](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium-Portable.zip) · [Linux](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.deb)<br>
@@ -47,27 +48,30 @@ macOS 和 Windows 现已可用，Linux 提供预览版。
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS。 时钟、搜索框和您的书签，上方的天空随时间变化。"></td>
-<td width="46%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows。 同样的页面。Gennium 使用的内存越多，行星就越亮。"></td>
+<td width="54%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows。 一个输入框即可搜索、打开网址、切换到已打开的标签页或执行命令，下方是您的书签和最近的页面。"></td>
+<td width="46%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS。 夜间的同一页面，行星上方繁星点点。"></td>
 </tr>
 <tr>
-<td><b>macOS。</b> 时钟、搜索框和您的书签，上方的天空随时间变化。</td>
-<td><b>Windows。</b> 同样的页面。Gennium 使用的内存越多，行星就越亮。</td>
+<td><b>Windows。</b> 一个输入框即可搜索、打开网址、切换到已打开的标签页或执行命令，下方是您的书签和最近的页面。</td>
+<td><b>macOS。</b> 夜间的同一页面，行星上方繁星点点。</td>
 </tr>
 </table>
 
 ### 2 · 像行星一样的标签页
 
-<img src="../../docs/assets/readme/tabs.webp" alt="像行星一样的标签页" width="100%">
-
-当前标签页是一颗带环的行星。页面加载时，一颗月亮沿着环运行。月牙标记正在休眠、节省内存的标签页，同一组的标签页像星座一样相连。
+<table>
+<tr>
+<td width="46%"><img src="../../docs/assets/readme/tabs.webp" alt="像行星一样的标签页"></td>
+<td>当前标签页是一颗带环的行星。页面加载时，一颗月亮沿着环运行。月牙标记正在休眠、节省内存的标签页，同一组的标签页像星座一样相连。标签页位于侧边，您也可以放在顶部。每个标签页都显示占用多少 MB，底部的长条将其相加，并与您的上限对比。</td>
+</tr>
+</table>
 
 ### 3 · 碳足迹
 
 <table>
 <tr>
 <td width="46%"><img src="../../docs/assets/readme/footprint.webp" alt="碳足迹"></td>
-<td>点击工具栏上的叶子，可查看今天、最近 30 天以及计算方法。数据是实际计数的，不是猜测。换算为 CO₂ 则是依据 <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a> 的估算：每 GB 约 148 克。</td>
+<td>点击叶子，可查看今天、最近 30 天以及计算方法。数据是实际计数的，不是猜测。换算为 CO₂ 则是依据 <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a> 的估算：每 GB 约 148 克。</td>
 </tr>
 </table>
 
@@ -75,12 +79,12 @@ macOS 和 Windows 现已可用，Linux 提供预览版。
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="深色模式，标签页位于侧边。 没有深色模式的网站也可以变暗。"></td>
-<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="十二种主题和六张壁纸，也可以用您自己的图片。"></td>
+<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="深色模式。 没有深色模式的网站也可以变暗。"></td>
+<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="六张壁纸，也可以用您自己的图片。"></td>
 </tr>
 <tr>
-<td><b>深色模式，标签页位于侧边。</b> 没有深色模式的网站也可以变暗。</td>
-<td><b>十二种主题和六张壁纸</b>，也可以用您自己的图片。</td>
+<td><b>深色模式。</b> 没有深色模式的网站也可以变暗。</td>
+<td><b>六张壁纸</b>，也可以用您自己的图片。</td>
 </tr>
 </table>
 

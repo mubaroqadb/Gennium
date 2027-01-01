@@ -27,13 +27,14 @@ S vlastní oblohou a měřičem uhlíkové stopy vašeho prohlížení.</p>
   <a href="#development"><b>Vývoj</b></a>
 </p>
 
-Gennium je bezplatný prohlížeč s otevřeným kódem pro každý den. Otevírá se rychle, blokuje reklamy od první stránky a na panelu nástrojů ukazuje, co prohlížení stojí: paměť počítače a CO₂ načtených dat. Účet nepotřebujete a Gennium nikomu nehlásí, co děláte.
+Gennium je bezplatný prohlížeč s otevřeným kódem pro každý den. Otevírá se rychle, blokuje reklamy od první stránky a vždy ukazuje, co prohlížení stojí: paměť počítače a CO₂ načtených dat. Účet nepotřebujete a Gennium nikomu nehlásí, co děláte.
 
-- **Lehký.** Samotný program má asi 4 MB. Karty, které necháte být, se uspí a vy určíte, kolik paměti smí Gennium použít.
+- **Lehký.** Samotný program má asi 5 MB. Karty, které necháte být, se uspí a vy určíte, kolik paměti smí Gennium použít.
 - **Bezpečný.** Reklamy a sledování jsou blokované od začátku, weby se otevírají nejdřív přes HTTPS, DNS lze šifrovat a Gennium neposílá žádné údaje o používání.
 - **Zná svou stopu.** Vedle měřiče paměti vidíte, kolika gramům CO₂ odpovídají dnešní data.
 - **Soukromý, když chcete.** Karta Meteor se po 5 až 60 minutách sama zavře a vezme s sebou historii i soubory cookie.
-- **Úplný.** Režim čtení, překladač, video v malém okně, stahování s pozastavením a pokračováním, profily a rozšíření z Chrome Web Store.
+- **Úplný.** Režim čtení, překladač, video v malém okně, stahování s pozastavením a pokračováním, profily, kontejnery pro více účtů na jednom webu a rozšíření z Chrome Web Store.
+- **Otevřený agentům AI.** Claude Code, Codex a další mohou pracovat ve vlastních kartách, jakmile je zapnete a povolíte každý web.
 - **Ve 23 jazycích**, i zprava doleva.
 
 **Získejte ho:** [macOS](#download) · [Windows](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.msi) · [Windows, bez instalace](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium-Portable.zip) · [Linux](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.deb)<br>
@@ -47,27 +48,30 @@ macOS a Windows jsou k dispozici už teď. Linux je tu jako ukázková verze.
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. Hodiny, vyhledávací pole a vaše záložky pod oblohou, která se mění s denní dobou."></td>
-<td width="46%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. Stejná stránka. Planeta září, když Gennium používá víc paměti."></td>
+<td width="54%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. Jedno pole pro hledání, otevření adresy, přechod na otevřenou kartu nebo spuštění příkazu, pod ním vaše záložky a poslední stránky."></td>
+<td width="46%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. Stejná stránka v noci, s hvězdami nad planetou."></td>
 </tr>
 <tr>
-<td><b>macOS.</b> Hodiny, vyhledávací pole a vaše záložky pod oblohou, která se mění s denní dobou.</td>
-<td><b>Windows.</b> Stejná stránka. Planeta září, když Gennium používá víc paměti.</td>
+<td><b>Windows.</b> Jedno pole pro hledání, otevření adresy, přechod na otevřenou kartu nebo spuštění příkazu, pod ním vaše záložky a poslední stránky.</td>
+<td><b>macOS.</b> Stejná stránka v noci, s hvězdami nad planetou.</td>
 </tr>
 </table>
 
 ### 2 · Karty jako planety
 
-<img src="../../docs/assets/readme/tabs.webp" alt="Karty jako planety" width="100%">
-
-Karta v popředí je planeta s prstencem. Když se stránka načítá, po prstenci obíhá měsíc. Srpek měsíce označuje uspané karty, které šetří paměť, a karty jedné skupiny jsou spojené jako souhvězdí.
+<table>
+<tr>
+<td width="46%"><img src="../../docs/assets/readme/tabs.webp" alt="Karty jako planety"></td>
+<td>Karta v popředí je planeta s prstencem. Když se stránka načítá, po prstenci obíhá měsíc. Srpek měsíce označuje uspané karty, které šetří paměť, a karty jedné skupiny jsou spojené jako souhvězdí. Karty stojí na boku nebo, pokud chcete, nahoře. Každá ukazuje, kolik megabajtů zabírá, a lišta dole je sčítá proti vašemu limitu.</td>
+</tr>
+</table>
 
 ### 3 · Uhlíková stopa
 
 <table>
 <tr>
 <td width="46%"><img src="../../docs/assets/readme/footprint.webp" alt="Uhlíková stopa"></td>
-<td>Kliknutím na list na panelu nástrojů uvidíte dnešek, posledních 30 dní a způsob výpočtu. Data se počítají, neodhadují. Převod na CO₂ je odhad podle <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a>: asi 148 gramů na gigabajt.</td>
+<td>Kliknutím na list uvidíte dnešek, posledních 30 dní a způsob výpočtu. Data se počítají, neodhadují. Převod na CO₂ je odhad podle <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a>: asi 148 gramů na gigabajt.</td>
 </tr>
 </table>
 
@@ -75,12 +79,12 @@ Karta v popředí je planeta s prstencem. Když se stránka načítá, po prsten
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Tmavý režim s kartami na boku. Ztmavnout mohou i weby bez tmavého režimu."></td>
-<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Dvanáct motivů a šest tapet, nebo vlastní obrázek."></td>
+<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Tmavý režim. Ztmavnout mohou i weby bez tmavého režimu."></td>
+<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Šest tapet, nebo vlastní obrázek."></td>
 </tr>
 <tr>
-<td><b>Tmavý režim s kartami na boku.</b> Ztmavnout mohou i weby bez tmavého režimu.</td>
-<td><b>Dvanáct motivů a šest tapet</b>, nebo vlastní obrázek.</td>
+<td><b>Tmavý režim.</b> Ztmavnout mohou i weby bez tmavého režimu.</td>
+<td><b>Šest tapet</b>, nebo vlastní obrázek.</td>
 </tr>
 </table>
 

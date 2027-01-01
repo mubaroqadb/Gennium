@@ -1,28 +1,23 @@
-/* The colors of Gennium: a storm at night. Text uses the font of the system, so nothing has to be loaded for it. */
+/* The colors of Gennium by day and by night. Text uses the font of the system, so nothing has to be loaded for it. */
 :root {
-	--page: #dfe5e4; --text: #041420; --dim: #36555a; --line: #b3c1c0; --lift: #ecf0ef; --bar: #7aa7a2; --bar-own: #2b5559; --link: #1d4a50;
-	--ink: #041420; --mist: #86b9b1; --teal: #4b7273; --silver: #e6ecea; --deep: #041420;
+	--page: #eef2f1; --text: #0b2229; --dim: #3f5a63; --line: #c9d6d3; --plate: #f1f5f4; --accent: #1a6065; --on-accent: #ffffff; --bar: #a9c4c0; --land: url(land-day.svg);
 	font: 17px/1.6 system-ui, "Segoe UI", sans-serif; color: var(--text); background: var(--page); color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
-	:root { --page: #041420; --text: #e6ecea; --dim: #9db8b4; --line: #17444f; --lift: #0a2c38; --bar: #2f5a60; --bar-own: #86b9b1; --link: #a5cdc6; }
+	:root { --page: #041420; --text: #e6ecea; --dim: #9db8b4; --line: #17404b; --plate: #103440; --accent: #86b9b1; --on-accent: #041420; --bar: #2f5a60; --land: url(land-night.svg); }
 }
 * { box-sizing: border-box; }
 body, h1, h2, p, dl, dd, figure, ul { margin: 0; padding: 0; }
 img { display: block; max-width: 100%; height: auto; }
-a { color: var(--link); text-underline-offset: .2em; text-decoration-thickness: 1px; }
-:focus-visible { outline: 3px solid var(--mist); outline-offset: 3px; border-radius: 4px; }
+a { color: var(--accent); text-underline-offset: .2em; text-decoration-thickness: 1px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
 code { font: .92em/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; }
 [hidden] { display: none !important; }
 
-/* The sky follows the clock of the visitor, as on the start page of Gennium. */
-.sky { position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: min(56.25vw, 100svh); color: var(--silver); background: var(--deep); }
-.sky::before { content: ""; position: absolute; inset: 0; z-index: -2; background: url(sky-3.webp) 72% 40% / cover; }
-.sky::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to right, rgb(4 20 32 / .78), rgb(4 20 32 / .5) 38%, transparent 66%), linear-gradient(to bottom, rgb(4 20 32 / .45), transparent 7rem); }
-[data-sky="0"] .sky::before { background-image: url(sky-0.webp); }
-[data-sky="1"] .sky::before { background-image: url(sky-1.webp); }
-[data-sky="2"] .sky::before { background-image: url(sky-2.webp); }
-[dir=rtl] .sky::before, [dir=rtl] .sky::after { transform: scaleX(-1); }
+/* The landscape of a new tab in Gennium, drawn by tools/land.py. It is day or night as on the computer of the visitor. */
+.sky { position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: min(56.25vw, 100svh); }
+.sky::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--land) 100% 100% / cover no-repeat; }
+[dir=rtl] .sky::before { transform: scaleX(-1); }
 .sky a { color: inherit; }
 nav { display: flex; align-items: center; gap: 1.6rem; padding: 1rem clamp(1rem, 5vw, 5rem); }
 nav > a:not(.brand), .langs summary { text-decoration: none; font-size: .95rem; }
@@ -30,34 +25,34 @@ nav > a:not(.brand):hover, .langs summary:hover { text-decoration: underline; }
 .brand { display: flex; align-items: center; gap: .7rem; margin-inline-end: auto; text-decoration: none; font-size: 1.2rem; }
 .langs { position: relative; }
 .langs summary { cursor: pointer; }
-.langs ul { position: absolute; inset-inline-end: 0; top: 2rem; z-index: 2; columns: 2; column-gap: 1.6rem; width: 21rem; padding: 1rem 1.3rem; list-style: none; background: #062530; border: 1px solid #17444f; border-radius: 12px; }
+.langs ul { position: absolute; inset-inline-end: 0; top: 2rem; z-index: 2; columns: 2; column-gap: 1.6rem; width: 21rem; padding: 1rem 1.3rem; list-style: none; background: var(--plate); border: 1px solid var(--line); border-radius: 12px; }
 .langs li a { display: block; padding: .18rem 0; text-decoration: none; }
 .langs li a:hover, .langs [aria-current] { text-decoration: underline; }
 
 .hello { width: min(100%, 47rem); padding: clamp(2rem, 7vh, 6rem) clamp(1rem, 5vw, 5rem) 6.5rem; }
 h1 { font-size: clamp(2.3rem, 4.6vw, 4.4rem); font-weight: 250; line-height: 1.1; letter-spacing: -.022em; text-wrap: balance; }
 :is(:lang(ar), :lang(he), :lang(th), :lang(hi), :lang(zh), :lang(ja), :lang(ko)) h1 { letter-spacing: 0; line-height: 1.3; font-weight: 300; }
-.hello > p { max-width: 32rem; margin: 1.1rem 0 2rem; font-size: 1.2rem; color: #c4d6d3; }
+.hello > p { max-width: 32rem; margin: 1.1rem 0 2rem; font-size: 1.2rem; color: var(--dim); }
 .gets { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.6rem; }
-.get { display: inline-grid; padding: .75rem 1.7rem .85rem; border-radius: 999px; text-decoration: none; color: var(--ink) !important; background: linear-gradient(100deg, #6d9a97, #a5cdc6); }
-.get:hover { background: linear-gradient(100deg, #86b9b1, #cfe3df); }
-.get.second { padding: .6rem 1.4rem .7rem; color: #e6ecea !important; background: rgb(4 26 38 / .82); }
-.get.second:hover { background: #0a2c38; }
+.get { display: inline-grid; padding: .75rem 1.7rem .85rem; border-radius: 999px; text-decoration: none; color: var(--on-accent) !important; background: var(--accent); }
+.get:hover { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+.get.second { padding: .6rem 1.4rem .7rem; color: var(--text) !important; background: var(--plate); box-shadow: inset 0 0 0 1px var(--line); }
+.get.second:hover { background: var(--line); }
 .first { margin-bottom: 1.6rem; }
-.first p { max-width: 36rem; color: #e6ecea; }
+.first p { max-width: 36rem; }
 .first .line { margin-top: .9rem; }
 .get b { font-size: 1.15rem; font-weight: 650; }
 .get span { font-size: .85rem; }
 .others { display: flex; gap: 1.3rem; }
 
-.line { display: flex; align-items: center; gap: .8rem; width: 100%; max-width: 47rem; margin-top: 1.4rem; padding: .55rem .6rem .55rem 1.1rem; border-radius: 12px; background: rgb(4 26 38 / .82); color: #cfe0dd; }
+.line { display: flex; align-items: center; gap: .8rem; width: 100%; max-width: 47rem; margin-top: 1.4rem; padding: .55rem .6rem .55rem 1.1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--plate); }
 .line code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; scrollbar-width: none; font-size: .77rem; }
-.line button { font: 600 .88rem/1 system-ui, "Segoe UI", sans-serif; padding: .6rem .9rem; border: 0; border-radius: 8px; color: var(--ink); background: var(--mist); cursor: pointer; }
-.line button:hover { background: #cfd6d6; }
+.line button { font: 600 .88rem/1 system-ui, "Segoe UI", sans-serif; padding: .6rem .9rem; border: 0; border-radius: 8px; color: var(--on-accent); background: var(--accent); cursor: pointer; }
+.line button:hover { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
 
 /* What this page weighs, in the place where Gennium has its own meters. */
-.meter { position: absolute; inset-inline-end: clamp(1rem, 5vw, 5rem); bottom: 1.4rem; display: flex; align-items: center; gap: .6rem; padding: .5rem .95rem; border-radius: 10px; font-size: .92rem; font-variant-numeric: tabular-nums; background: rgb(4 26 38 / .82); }
-.meter svg { width: 1.15rem; flex: none; fill: none; stroke: var(--mist); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.meter { position: absolute; inset-inline-end: clamp(1rem, 5vw, 5rem); bottom: 1.4rem; display: flex; align-items: center; gap: .6rem; padding: .5rem .95rem; border-radius: 10px; font-size: .92rem; font-variant-numeric: tabular-nums; background: var(--plate); border: 1px solid var(--line); }
+.meter svg { width: 1.15rem; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
 main { width: min(100% - 2rem, 74rem); margin: auto; }
 section { padding-top: clamp(3.5rem, 8vw, 6.5rem); }
@@ -69,8 +64,7 @@ dt { font-size: 1.18rem; line-height: 1.35; }
 dt b { font-weight: 600; }
 dd { color: var(--dim); }
 
-.shows { display: grid; grid-template-columns: 1.55fr 1fr; gap: 3rem 3.5rem; align-items: end; }
-.shows .wide { grid-column: 1 / -1; }
+.shows { display: grid; grid-template-columns: 1.55fr 1fr; gap: 3rem 3.5rem; align-items: start; }
 .shows img { border-radius: 12px; }
 figcaption { max-width: 44rem; margin-top: .9rem; color: var(--dim); }
 
@@ -86,7 +80,7 @@ thead th { font-weight: 600; }
 .bar { display: block; width: 100%; height: .8rem; margin: .4rem 0 .3rem; }
 [dir=rtl] .bar { transform: scaleX(-1); }
 .bar rect { fill: var(--bar); }
-td:nth-of-type(1) .bar rect { fill: var(--bar-own); }
+td:nth-of-type(1) .bar rect { fill: var(--accent); }
 td:nth-of-type(1) > .bar + span { font-weight: 650; }
 .files { min-width: 44rem; }
 .note { max-width: 46rem; margin-top: 1rem; font-size: .95rem; color: var(--dim); }
@@ -104,10 +98,9 @@ footer { margin-top: clamp(4rem, 9vw, 7rem); padding: 1.6rem max(1rem, calc(50vw
 @media (max-width: 48rem) {
 	nav { gap: 1.1rem; }
 	nav > a:not(.brand) { display: none; }
-	/* The planet above the text, and the sky fades out below it. */
-	.sky::before { background-position: 84% -2rem; background-size: auto 36rem; background-repeat: no-repeat; mask-image: linear-gradient(black 14rem, transparent 25rem); }
-	.sky::after { background: linear-gradient(rgb(4 20 32 / .45), transparent 6rem); }
-	.hello { padding-top: 13.5rem; }
+	/* The planet stands below the text. */
+	.sky::before { background-position: 84% 100%; background-size: auto 30rem; }
+	.hello { padding-bottom: 17rem; }
 	/* One measurement below the other, the three browsers side by side. */
 	.bars { min-width: 0; }
 	.bars tr { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 1.2rem; border-bottom: 1px solid var(--line); }

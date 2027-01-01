@@ -27,13 +27,14 @@
   <a href="#development"><b>開発</b></a>
 </p>
 
-Gennium は、毎日使える無料のオープンソースブラウザーです。すばやく起動し、最初のページから広告をブロックし、閲覧にかかるものをツールバーに表示します。コンピューターのメモリと、読み込んだデータの CO₂ です。アカウントは不要で、Gennium があなたの行動を報告することはありません。
+Gennium は、毎日使える無料のオープンソースブラウザーです。すばやく起動し、最初のページから広告をブロックし、閲覧にかかるものをいつも表示します。コンピューターのメモリと、読み込んだデータの CO₂ です。アカウントは不要で、Gennium があなたの行動を報告することはありません。
 
-- **軽い。** プログラム本体は約 4 MB です。使っていないタブはスリープし、Gennium が使えるメモリの量はあなたが決めます。
+- **軽い。** プログラム本体は約 5 MB です。使っていないタブはスリープし、Gennium が使えるメモリの量はあなたが決めます。
 - **安全。** 広告とトラッカーは最初からブロックされ、サイトはまず HTTPS で開き、DNS は暗号化でき、Gennium は利用データを送信しません。
 - **足跡がわかる。** メモリメーターの隣に、今日のデータが何グラムの CO₂ に当たるかが表示されます。
 - **必要なときはプライベートに。** メテオタブは 5～60 分後に自動で閉じ、履歴と Cookie も一緒に消えます。
-- **ひととおり揃う。** リーダーモード、翻訳、小窓の動画、一時停止と再開ができるダウンロード、プロファイル、Chrome Web Store の拡張機能。
+- **ひととおり揃う。** リーダーモード、翻訳、小窓の動画、一時停止と再開ができるダウンロード、プロファイル、同じサイトで複数のアカウントを使えるコンテナー、Chrome Web Store の拡張機能。
+- **AI エージェントに対応。** オンにしてサイトごとに許可すると、Claude Code や Codex などが専用のタブで作業できます。
 - **23 の言語に対応**。右から左に書く言語も含みます。
 
 **入手：** [macOS](#download) · [Windows](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.msi) · [Windows（インストール不要）](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium-Portable.zip) · [Linux](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.deb)<br>
@@ -47,27 +48,30 @@ macOS 版と Windows 版を公開中です。Linux 版はプレビューとし�
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS。 時計、検索ボックス、ブックマークの上に、時刻とともに変わる空が広がります。"></td>
-<td width="46%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows。 同じページです。Gennium の使うメモリが増えると惑星が輝きます。"></td>
+<td width="54%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows。 検索、アドレスを開く、開いているタブへの切り替え、コマンドの実行が 1 つの入力欄でできます。その下にはブックマークと最近のページが並びます。"></td>
+<td width="46%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS。 夜の同じページです。惑星の上に星が出ています。"></td>
 </tr>
 <tr>
-<td><b>macOS。</b> 時計、検索ボックス、ブックマークの上に、時刻とともに変わる空が広がります。</td>
-<td><b>Windows。</b> 同じページです。Gennium の使うメモリが増えると惑星が輝きます。</td>
+<td><b>Windows。</b> 検索、アドレスを開く、開いているタブへの切り替え、コマンドの実行が 1 つの入力欄でできます。その下にはブックマークと最近のページが並びます。</td>
+<td><b>macOS。</b> 夜の同じページです。惑星の上に星が出ています。</td>
 </tr>
 </table>
 
 ### 2 · 惑星のようなタブ
 
-<img src="../../docs/assets/readme/tabs.webp" alt="惑星のようなタブ" width="100%">
-
-手前のタブは環のある惑星です。ページの読み込み中は月が環を巡ります。三日月はスリープしてメモリを節約しているタブの印で、同じグループのタブは星座のように結ばれます。
+<table>
+<tr>
+<td width="46%"><img src="../../docs/assets/readme/tabs.webp" alt="惑星のようなタブ"></td>
+<td>手前のタブは環のある惑星です。ページの読み込み中は月が環を巡ります。三日月はスリープしてメモリを節約しているタブの印で、同じグループのタブは星座のように結ばれます。タブは横に並び、上に置くこともできます。各タブには使っているメモリが MB で表示され、下のバーがその合計を上限と比べて示します。</td>
+</tr>
+</table>
 
 ### 3 · カーボンフットプリント
 
 <table>
 <tr>
 <td width="46%"><img src="../../docs/assets/readme/footprint.webp" alt="カーボンフットプリント"></td>
-<td>ツールバーの葉をクリックすると、今日、過去 30 日間、計算方法を確認できます。データ量は推測ではなく実測です。CO₂ への換算は <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a> による推定で、1 ギガバイトあたり約 148 グラムです。</td>
+<td>葉をクリックすると、今日、過去 30 日間、計算方法を確認できます。データ量は推測ではなく実測です。CO₂ への換算は <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a> による推定で、1 ギガバイトあたり約 148 グラムです。</td>
 </tr>
 </table>
 
@@ -75,12 +79,12 @@ macOS 版と Windows 版を公開中です。Linux 版はプレビューとし�
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="ダークモードと、横に並べたタブ。 ダークモードのないサイトも暗くできます。"></td>
-<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="12 のテーマと 6 つの壁紙。自分の画像も使えます。"></td>
+<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="ダークモード。 ダークモードのないサイトも暗くできます。"></td>
+<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="6 つの壁紙。自分の画像も使えます。"></td>
 </tr>
 <tr>
-<td><b>ダークモードと、横に並べたタブ。</b> ダークモードのないサイトも暗くできます。</td>
-<td><b>12 のテーマと 6 つの壁紙</b>。自分の画像も使えます。</td>
+<td><b>ダークモード。</b> ダークモードのないサイトも暗くできます。</td>
+<td><b>6 つの壁紙</b>。自分の画像も使えます。</td>
 </tr>
 </table>
 

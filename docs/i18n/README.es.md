@@ -27,13 +27,14 @@ Con un cielo propio y un medidor de la huella de carbono de tu navegación.</p>
   <a href="#development"><b>Desarrollo</b></a>
 </p>
 
-Gennium es un navegador gratuito y de código abierto para el uso diario. Se abre rápido, bloquea los anuncios desde la primera página y muestra en la barra de herramientas lo que cuesta navegar: la memoria del equipo y el CO₂ de los datos que cargas. No necesitas una cuenta, y Gennium no informa de lo que haces.
+Gennium es un navegador gratuito y de código abierto para el uso diario. Se abre rápido, bloquea los anuncios desde la primera página y muestra siempre lo que cuesta navegar: la memoria del equipo y el CO₂ de los datos que cargas. No necesitas una cuenta, y Gennium no informa de lo que haces.
 
-- **Ligero.** El programa en sí ocupa unos 4 MB. Las pestañas que dejas de usar se duermen, y tú decides cuánta memoria puede usar Gennium.
+- **Ligero.** El programa en sí ocupa unos 5 MB. Las pestañas que dejas de usar se duermen, y tú decides cuánta memoria puede usar Gennium.
 - **Seguro.** Los anuncios y rastreadores se bloquean desde el principio, los sitios se abren primero por HTTPS, el DNS puede cifrarse y Gennium no envía datos de uso.
 - **Consciente de su huella.** Junto al medidor de memoria ves cuántos gramos de CO₂ representan los datos de hoy.
 - **Privado cuando quieras.** Una pestaña Meteoro se cierra sola tras 5 a 60 minutos y se lleva su historial y sus cookies.
-- **Completo.** Vista de lectura, traductor, vídeo en una ventana pequeña, descargas que se pausan y se reanudan, perfiles y extensiones de Chrome Web Store.
+- **Completo.** Vista de lectura, traductor, vídeo en una ventana pequeña, descargas que se pausan y se reanudan, perfiles, contenedores para varias cuentas en un mismo sitio y extensiones de Chrome Web Store.
+- **Abierto a los agentes de IA.** Claude Code, Codex y otros pueden trabajar en sus propias pestañas cuando los activas y permites cada sitio.
 - **En 23 idiomas**, también de derecha a izquierda.
 
 **Consíguelo:** [macOS](#download) · [Windows](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.msi) · [Windows, sin instalar](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium-Portable.zip) · [Linux](https://github.com/mubaroqadb/Gennium/releases/latest/download/Gennium.deb)<br>
@@ -47,27 +48,30 @@ macOS y Windows ya están disponibles. Linux está disponible como versión prel
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. Un reloj, un cuadro de búsqueda y tus marcadores bajo un cielo que cambia con la hora."></td>
-<td width="46%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. La misma página. El planeta brilla a medida que Gennium usa más memoria."></td>
+<td width="54%"><img src="../../docs/assets/readme/start-windows.webp" alt="Windows. Un solo cuadro para buscar, abrir una dirección, ir a una pestaña abierta o ejecutar un comando, con tus marcadores y las últimas páginas debajo."></td>
+<td width="46%"><img src="../../docs/assets/readme/start-macos.webp" alt="macOS. La misma página de noche, con estrellas sobre el planeta."></td>
 </tr>
 <tr>
-<td><b>macOS.</b> Un reloj, un cuadro de búsqueda y tus marcadores bajo un cielo que cambia con la hora.</td>
-<td><b>Windows.</b> La misma página. El planeta brilla a medida que Gennium usa más memoria.</td>
+<td><b>Windows.</b> Un solo cuadro para buscar, abrir una dirección, ir a una pestaña abierta o ejecutar un comando, con tus marcadores y las últimas páginas debajo.</td>
+<td><b>macOS.</b> La misma página de noche, con estrellas sobre el planeta.</td>
 </tr>
 </table>
 
 ### 2 · Pestañas como planetas
 
-<img src="../../docs/assets/readme/tabs.webp" alt="Pestañas como planetas" width="100%">
-
-La pestaña activa es un planeta con anillo. Mientras carga una página, una luna recorre el anillo. Una luna menguante marca las pestañas dormidas, que ahorran memoria, y las pestañas de un grupo se unen como una constelación.
+<table>
+<tr>
+<td width="46%"><img src="../../docs/assets/readme/tabs.webp" alt="Pestañas como planetas"></td>
+<td>La pestaña activa es un planeta con anillo. Mientras carga una página, una luna recorre el anillo. Una luna menguante marca las pestañas dormidas, que ahorran memoria, y las pestañas de un grupo se unen como una constelación. Las pestañas están al lado o, si lo prefieres, arriba. Cada una indica cuántos megabytes ocupa, y la barra inferior los suma frente a tu límite.</td>
+</tr>
+</table>
 
 ### 3 · Huella de carbono
 
 <table>
 <tr>
 <td width="46%"><img src="../../docs/assets/readme/footprint.webp" alt="Huella de carbono"></td>
-<td>Haz clic en la hoja de la barra para ver el día de hoy, los últimos 30 días y cómo se calcula. Los datos se cuentan, no se adivinan. Convertirlos en CO₂ es una estimación según el <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a>: unos 148 gramos por gigabyte.</td>
+<td>Haz clic en la hoja para ver el día de hoy, los últimos 30 días y cómo se calcula. Los datos se cuentan, no se adivinan. Convertirlos en CO₂ es una estimación según el <a href="https://sustainablewebdesign.org/estimating-digital-emissions/">Sustainable Web Design Model</a>: unos 148 gramos por gigabyte.</td>
 </tr>
 </table>
 
@@ -75,12 +79,12 @@ La pestaña activa es un planeta con anillo. Mientras carga una página, una lun
 
 <table>
 <tr>
-<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Modo oscuro, con las pestañas al lado. Los sitios sin modo oscuro también pueden oscurecerse."></td>
-<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Doce temas y seis fondos, o una imagen tuya."></td>
+<td width="54%"><img src="../../docs/assets/readme/dark-side.webp" alt="Modo oscuro. Los sitios sin modo oscuro también pueden oscurecerse."></td>
+<td width="46%"><img src="../../docs/assets/readme/settings-windows.webp" alt="Seis fondos, o una imagen tuya."></td>
 </tr>
 <tr>
-<td><b>Modo oscuro, con las pestañas al lado.</b> Los sitios sin modo oscuro también pueden oscurecerse.</td>
-<td><b>Doce temas y seis fondos</b>, o una imagen tuya.</td>
+<td><b>Modo oscuro.</b> Los sitios sin modo oscuro también pueden oscurecerse.</td>
+<td><b>Seis fondos</b>, o una imagen tuya.</td>
 </tr>
 </table>
 
