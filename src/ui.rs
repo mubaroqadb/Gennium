@@ -647,6 +647,11 @@ impl App {
         r.left
     }
 
+    /// A ring around the button of a dialog that the Enter key presses.
+    fn chosen(&self, c: &Canvas, r: &RECT) {
+        c.ring(&inset(r, -self.s(4)), self.s(12), self.s(2), op(self.ac()));
+    }
+
     pub(super) fn card(&self, c: &Canvas, r: &RECT, g: f32) {
         let k = self.col();
         c.round(r, self.s(10), op(lerp(k.hover, self.ac(), g * 0.4)));
@@ -3767,6 +3772,7 @@ impl App {
                 for i in 0..2 {
                     let on = p.sel == i as i32;
                     if on {
+                        self.chosen(&c, &b[i]);
                     }
                     if i == 1 {
                         c.round(&b[i], s(8), ga);
@@ -3786,6 +3792,7 @@ impl App {
                 for i in 0..2 {
                     let on = p.sel == i as i32;
                     if on {
+                        self.chosen(&c, &b[i]);
                     }
                     if i == 1 {
                         c.round(&b[i], s(8), ga);
@@ -3815,6 +3822,7 @@ impl App {
                 let n = if *chord == keys::ACTS[*act].main { 2 } else { 3 };
                 for (i, r) in b.iter().enumerate().take(n) {
                     if p.sel == i as i32 {
+                        self.chosen(&c, r);
                     }
                     if i == 1 {
                         c.round(r, s(8), ga);
@@ -3840,6 +3848,7 @@ impl App {
                 }
                 for i in 0..2 {
                     if p.sel == i as i32 {
+                        self.chosen(&c, &b[i]);
                     }
                     if i == 1 && !card.done {
                         c.round(&b[i], s(8), ga);
@@ -3864,6 +3873,7 @@ impl App {
                     }
                     let on = p.sel == i as i32;
                     if on {
+                        self.chosen(&c, &b[i]);
                     }
                     if i == 1 {
                         c.round(&b[i], s(8), ga);
