@@ -183,7 +183,6 @@ pub fn create_env(dir: &Path, dns: &str, grab: &str, lean: bool, soft: bool) -> 
         }
         opts.set_additional_browser_arguments(args);
         opts.set_language(crate::lang::code().into());
-        opts.set_scroll_bar_style(COREWEBVIEW2_SCROLLBAR_STYLE_FLUENT_OVERLAY);
         opts.set_are_browser_extensions_enabled(true);
         // Reports about a crash stay on this computer. Without this, Windows sends them to Microsoft.
         opts.set_is_custom_crash_reporting_enabled(true);
