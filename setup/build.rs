@@ -10,7 +10,11 @@ fn main() {
     res.set_icon("../assets/gennium.ico");
     let app = std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../dist/Gennium.exe");
     assert!(app.exists(), "dist/Gennium.exe is missing: use build.ps1");
-    res.append_rc_content(&format!("1 RCDATA \"{}\"", app.display().to_string().replace('\\', "/")));
+    let lists = app.with_file_name("../assets/blocker.zip");
+    println!("cargo:rerun-if-changed=../assets/blocker.zip");
+    for (n, file) in [(1, app), (2, lists)] {
+        res.append_rc_content(&format!("{n} RCDATA \"{}\"\n", file.display().to_string().replace('\\', "/")));
+    }
     res.set("ProductName", "Gennium");
     res.set("FileDescription", "Gennium Setup");
     res.set("CompanyName", "Gennium");

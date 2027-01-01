@@ -3077,7 +3077,11 @@ impl App {
                 if self.tool(ui::CARBON) {
                     self.tabs.iter().filter_map(|t| t.view.as_ref()).for_each(|v| v.count_traffic());
                 }
-                let fresh = self.blocker.take().and_then(|b| b.join().ok()).flatten() == Some(true);
+                let lists = self.blocker.take().map(|b| b.join().ok().flatten());
+                if cfg!(windows) && lists == Some(None) && self.set.adblock {
+                    self.modals.push(Modal::Msg(tr("Iklan tidak diblokir, karena blocker.zip di folder Gennium hilang atau rusak. Pasang ulang Gennium.").into()));
+                }
+                let fresh = lists == Some(Some(true));
                 let t = &mut self.tabs[i];
                 if let Some(v) = &t.view {
                     v.use_blocker(fresh);

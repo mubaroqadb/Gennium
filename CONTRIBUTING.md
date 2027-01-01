@@ -51,6 +51,7 @@ For anything larger than a small fix, open an issue first so we can agree on the
 | `src/translate.rs` | Translator for pages and selected text, contributed by [PhamTriHien](https://github.com/PhamTriHien) |
 | `src/moving.rs` | Export and import of bookmarks, history, and settings, for moving to another computer |
 | `src/web.rs` | The requests Gennium itself sends |
+| `src/blocker.rs`, `src/zip.rs` | The ad blocker with its lists, and the reader of ZIP packages for them and for extensions |
 | `mac/` | The macOS edition: WebKit, AppKit, and the comparison with other browsers; see [its own page](mac/README.md) |
 | `linux/` | The Linux edition: WebKitGTK and GTK 4; see [its own page](linux/README.md) |
 | `win/` | Types and numbers of Windows that the shared code uses, for the systems that do not have them |

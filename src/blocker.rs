@@ -1,52 +1,57 @@
 //! The ad blocker package: filter lists turned into an extension that the web engine runs by itself, made by
 //! `tools/filters.py`. Requests are matched inside the engine. Only the files below are read here, when a page opens.
 use crate::store::host_of;
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-const PACK: &[u8] = include_bytes!("../assets/blocker.zip");
+/// The SHA-256 of the package, which `tools/filters.py` writes too. It also names the content that is unpacked.
+const SUM: &str = include_str!("../assets/blocker.sha256").trim_ascii_end();
 /// Follows from the `key` in the package's manifest.
 pub const ID: &str = "pbeapfaggooeoammikggilmegcfokige";
 
 static HOME: OnceLock<PathBuf> = OnceLock::new();
 
-/// Unpack the package next to the other data. `true`: its content is new, so the engine has to load it again.
-pub fn prepare(dir: &Path) -> Option<bool> {
-    let (home, new) = (dir.join("pemblokir"), dir.join("pemblokir.baru"));
-    let stamp = format!("{:08x}", PACK.iter().fold(0x811c_9dc5u32, |h, b| (h ^ *b as u32).wrapping_mul(0x0100_0193)));
-    let fresh = std::fs::read_to_string(home.join("cap")).ok().as_deref() != Some(&stamp);
-    if fresh {
-        let _ = std::fs::remove_dir_all(&new);
-        std::fs::create_dir_all(&new).ok()?;
-        let zip = new.join("paket.zip");
-        std::fs::write(&zip, PACK).ok()?;
-        let run = tar().arg("-xf").arg(&zip).arg("-C").arg(&new).status().ok()?;
-        std::fs::remove_file(&zip).ok()?;
-        if !run.success() {
-            return None;
-        }
-        std::fs::write(new.join("cap"), &stamp).ok()?;
-        if home.exists() {
-            std::fs::remove_dir_all(&home).ok()?;
-        }
-        std::fs::rename(&new, &home).ok()?;
-    }
-    let _ = HOME.set(home);
-    Some(fresh)
+/// On Windows the package is a file next to Gennium.exe, for everybody to look into. Inside the program, virus scanners took it
+/// for a hidden load and Gennium for a miner, because the lists name the miners that they block. Another file with this name
+/// does not count: next to a program in Downloads anybody could have put one.
+#[cfg(windows)]
+fn pack() -> Option<Cow<'static, [u8]>> {
+    let dir = if cfg!(test) { concat!(env!("CARGO_MANIFEST_DIR"), "/assets").into() } else { std::env::current_exe().ok()?.parent()?.to_path_buf() };
+    let raw = std::fs::read(dir.join("blocker.zip")).ok()?;
+    genuine(&raw).then_some(raw.into())
+}
+#[cfg(not(windows))]
+fn pack() -> Option<Cow<'static, [u8]>> {
+    Some(include_bytes!("../assets/blocker.zip").into())
 }
 
-/// The tar built into Windows and macOS, or what stands in for it on Linux. It reads ZIP and refuses file names that leave the destination folder.
-pub fn tar() -> std::process::Command {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let tar = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into())).join("System32\\tar.exe");
-        let mut c = std::process::Command::new(tar);
-        c.creation_flags(0x0800_0000);
-        c
+#[cfg(any(windows, test))]
+fn genuine(raw: &[u8]) -> bool {
+    crate::web::sha256(raw).iter().map(|b| format!("{b:02x}")).collect::<String>() == SUM
+}
+
+/// Unpack the package next to the other data. `true`: its content is new, so the engine has to load it again. None: there is
+/// no package, and none from before.
+pub fn prepare(dir: &Path) -> Option<bool> {
+    let home = dir.join("pemblokir");
+    let fresh = std::fs::read_to_string(home.join("cap")).ok().as_deref() != Some(SUM) && renew(&home).is_some();
+    home.join("cap").is_file().then(|| {
+        let _ = HOME.set(home);
+        fresh
+    })
+}
+
+fn renew(home: &Path) -> Option<()> {
+    let (pack, new) = (pack()?, home.with_extension("baru"));
+    let _ = std::fs::remove_dir_all(&new);
+    std::fs::create_dir_all(&new).ok()?;
+    crate::zip::unpack(&pack, &new, 50_000_000)?;
+    std::fs::write(new.join("cap"), SUM).ok()?;
+    if home.exists() {
+        std::fs::remove_dir_all(home).ok()?;
     }
-    #[cfg(not(windows))]
-    crate::shell::tar()
+    std::fs::rename(&new, home).ok()
 }
 
 pub fn home() -> Option<&'static PathBuf> {
@@ -162,8 +167,12 @@ mod tests {
     #[test]
     fn package_unpacks() {
         let dir = std::env::temp_dir().join(format!("gennium-blocker-{}", std::process::id()));
+        let pack = pack().unwrap();
+        assert!(genuine(&pack) && !genuine(&pack[1..]), "run tools/filters.py, which also writes assets/blocker.sha256");
         assert_eq!(prepare(&dir), Some(true));
         assert_eq!(prepare(&dir), Some(false));
+        std::fs::write(dir.join("pemblokir/cap"), "older").unwrap();
+        assert_eq!(prepare(&dir), Some(true));
         assert!(is_ad_page("https://x.doubleclick.net/a", "https://news.com/", false));
         assert!(!is_ad_page("https://news.com/", "https://www.news.com/", false));
         assert!(!is_ad_page("https://github.com/", "https://news.com/", false));

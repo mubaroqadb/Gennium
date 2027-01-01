@@ -35,11 +35,6 @@ pub fn downloads() -> PathBuf {
     home().join("Downloads")
 }
 
-/// The one of macOS also opens ZIP.
-pub fn tar() -> std::process::Command {
-    std::process::Command::new("/usr/bin/tar")
-}
-
 /// The name of the program macOS would open an address with. None: there is none.
 pub fn program_for(url: &str) -> Option<String> {
     let u = NSURL::URLWithString(&NSString::from_str(url))?;

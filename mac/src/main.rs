@@ -64,6 +64,8 @@ mod update;
 mod uji;
 #[path = "../../src/web.rs"]
 mod web;
+#[path = "../../src/zip.rs"]
+mod zip;
 #[path = "../../src/webkit.rs"]
 mod webkit;
 mod webext;

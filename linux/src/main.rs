@@ -69,6 +69,7 @@ mod web;
 #[path = "../../src/webkit.rs"]
 #[allow(dead_code)] // some of it only has a use elsewhere
 mod webkit;
+#[path = "../../src/zip.rs"]
 mod zip;
 
 use app::{dispatch, drain, App, Cmd, Ev, APP, MAIN, SETTING_TEXT};
@@ -103,7 +104,7 @@ fn main() {
         let profile = std::env::args().find_map(|a| a.strip_prefix("--profile=").map(str::to_string)).filter(|p| !p.is_empty());
         return mcp::speak(store::data_dir_for(profile.as_deref()));
     }
-    if logo::serve() || zip::serve() {
+    if logo::serve() {
         return;
     }
     let mut private = false;

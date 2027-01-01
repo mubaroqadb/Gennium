@@ -48,6 +48,7 @@ function New-Portable($exe, $zip) {
     if (Test-Path "$target\portable") { Remove-Item "$target\portable" -Recurse -Force }
     New-Item -ItemType Directory -Force "$portable\data" | Out-Null
     Copy-Item $exe "$portable\Gennium.exe"
+    Copy-Item assets\blocker.zip "$portable\blocker.zip"
     Copy-Item assets\portable.txt "$portable\data\README.txt"
     Copy-Item LICENSE "$portable\LICENSE.txt"
     Copy-Item NOTICE "$portable\NOTICE.txt"

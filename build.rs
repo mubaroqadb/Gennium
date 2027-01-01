@@ -1,5 +1,9 @@
 fn main() {
     println!("cargo:rerun-if-changed=assets/gennium.ico");
+    // The lists of the ad blocker are next to Gennium.exe, see src/blocker.rs; so also for `cargo run`.
+    println!("cargo:rerun-if-changed=assets/blocker.zip");
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    std::fs::copy("assets/blocker.zip", out.ancestors().nth(3).unwrap().join("blocker.zip")).expect("assets/blocker.zip");
     // Libraries are only taken from the system folder of Windows, never from the folder of the program: next to a file in
     // Downloads anybody could have put one.
     if std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|e| e == "msvc") {

@@ -9,7 +9,7 @@ Needs GTK 4.14 and WebKitGTK 2.50 or later, for example Ubuntu 24.04, Debian 13,
 You need [Rust](https://rustup.rs/) and the development files of the libraries. On Debian and Ubuntu:
 
 ```sh
-sudo apt install build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libsoup-3.0-dev libgnutls28-dev libsqlite3-dev libarchive-tools
+sudo apt install build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libsoup-3.0-dev libgnutls28-dev libsqlite3-dev
 linux/build.sh --test --deb
 ```
 

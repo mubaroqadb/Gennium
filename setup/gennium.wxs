@@ -49,6 +49,11 @@
         <RemoveRegistryKey Root="HKCU" Key="Software\Classes\AppUserModelId\Gennium.Browser" Action="removeOnUninstall" />
         <RemoveRegistryKey Root="HKCU" Key="Software\Clients\StartMenuInternet\Gennium" Action="removeOnUninstall" />
       </Component>
+      <!-- The lists of the ad blocker. They come and go with Gennium.exe, which only takes the ones it was built with. -->
+      <Component Id="Blocker" Directory="Home" Guid="997f11b0-4460-47b2-bc68-6afa0b4976fc">
+        <File Id="Lists" Name="blocker.zip" Source="assets\blocker.zip" CompanionFile="Exe" />
+        <RegistryValue Root="HKCU" Key="Software\Gennium" Name="Blocker" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
       <Component Id="StartMenu" Directory="ProgramMenuFolder" Guid="011ab8e7-f79e-4bb6-8d24-cf48a6ff1599">
         <Shortcut Id="StartMenuLink" Name="Gennium" Description="Gennium Browser" Target="[#Exe]" WorkingDirectory="Home" />
         <RegistryValue Root="HKCU" Key="Software\Gennium" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />

@@ -27,6 +27,7 @@ mod store;
 mod translate;
 mod update;
 mod web;
+mod zip;
 
 use app::{dispatch, drain, key_to_cmd, App, Ev, APP, MAIN, SETTING_TEXT, WM_DRAIN};
 use std::collections::hash_map::DefaultHasher;

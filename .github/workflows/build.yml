@@ -109,7 +109,7 @@ jobs:
           rustup default $RUST
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential pkg-config glib-networking \
-            libgtk-4-dev libwebkitgtk-6.0-dev libsoup-3.0-dev libgnutls28-dev libsqlite3-dev libarchive-tools
+            libgtk-4-dev libwebkitgtk-6.0-dev libsoup-3.0-dev libgnutls28-dev libsqlite3-dev
 
       - name: Test and build
         run: |

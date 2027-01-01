@@ -62,7 +62,7 @@ jobs:
           rustup component add clippy
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential pkg-config glib-networking \
-            libgtk-4-dev libwebkitgtk-6.0-dev libsoup-3.0-dev libgnutls28-dev libsqlite3-dev libarchive-tools
+            libgtk-4-dev libwebkitgtk-6.0-dev libsoup-3.0-dev libgnutls28-dev libsqlite3-dev
       - run: cargo test --locked --workspace
         working-directory: linux
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings

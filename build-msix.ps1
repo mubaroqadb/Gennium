@@ -14,7 +14,7 @@ if ($Test) { $id.Publisher += ', OID.2.25.31172936891398431765440773059495699772
 $work = 'dist\msix'
 if (Test-Path $work) { Remove-Item -Recurse -Force $work }
 New-Item -ItemType Directory "$work\Assets" | Out-Null
-Copy-Item dist\Gennium.exe $work
+Copy-Item dist\Gennium.exe, assets\blocker.zip $work
 
 Add-Type -AssemblyName System.Drawing
 $icon = [Drawing.Image]::FromFile("$PSScriptRoot\assets\icon.png")

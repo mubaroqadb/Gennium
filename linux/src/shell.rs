@@ -4,8 +4,6 @@ use gtk4::{gio, glib};
 use std::ffi::{c_char, c_int, c_void};
 use std::path::{Path, PathBuf};
 
-pub use crate::zip::command as tar;
-
 /// Name of the file that describes Gennium to the desktop.
 pub const ID: &str = "io.github.mubaroqadb.Gennium";
 

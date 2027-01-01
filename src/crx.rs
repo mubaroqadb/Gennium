@@ -297,22 +297,6 @@ fn checked<'a>(raw: &'a [u8], id: &str) -> Option<(&'a [u8], &'a [u8])> {
     genuine(raw).map(|_| parts)
 }
 
-/// The size of everything in a folder. None: there is something in it that is neither a file nor a folder. Links could
-/// lead out of it.
-fn weigh(dir: &Path) -> Option<u64> {
-    let mut sum = 0;
-    // What disappears in the meantime weighs nothing.
-    for f in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let Ok(m) = f.path().symlink_metadata() else { continue };
-        sum += match () {
-            _ if m.is_dir() => weigh(&f.path())?,
-            _ if m.is_file() => m.len(),
-            _ => return None,
-        };
-    }
-    Some(sum)
-}
-
 pub(crate) fn b64(b: &[u8]) -> String {
     const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::new();
@@ -918,27 +902,8 @@ fn settle(new: &Path, key: &[u8], wide: bool) -> Result<Info, String> {
 }
 
 fn unpack(dir: &Path, id: &str, key: &[u8], zip: &[u8], wide: bool, stop: impl FnOnce(&Info) -> Option<Held>) -> Result<(Info, Option<Held>), String> {
-    let e = |e: std::io::Error| e.to_string();
     let open = |new: &Path| {
-        let file = new.join("paket.zip");
-        std::fs::write(&file, zip).map_err(e)?;
-        let quiet = std::process::Stdio::null;
-        let mut run = crate::blocker::tar().arg("-xf").arg(&file).arg("-C").arg(new).stdout(quiet()).stderr(quiet()).spawn().map_err(e)?;
-        let whole = loop {
-            let end = run.try_wait().map_err(e)?;
-            if weigh(new).is_none_or(|n| n > MAX_OPEN) {
-                let _ = (run.kill(), run.wait());
-                break false;
-            }
-            match end {
-                Some(s) => break s.success(),
-                None => std::thread::sleep(std::time::Duration::from_millis(40)),
-            }
-        };
-        std::fs::remove_file(&file).map_err(e)?;
-        if !whole {
-            return Err(tr("Paket ekstensinya rusak.").to_string());
-        }
+        crate::zip::unpack(zip, new, MAX_OPEN).ok_or_else(|| tr("Paket ekstensinya rusak.").to_string())?;
         // The engine does not accept the store's signature folder in extensions loaded from a folder.
         let _ = std::fs::remove_dir_all(new.join("_metadata"));
         settle(new, key, wide)
@@ -1148,19 +1113,6 @@ mod tests {
         assert!(at(UBLOCK) && at(&format!("{UBLOCK}.baru")) && !at("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
         assert_eq!(admin(&Path::new("/data/ekstensi").join(UBLOCK), false), "{}");
         assert!(serde_json::from_str::<Value>(admin(Path::new(UBLOCK), true)).is_ok());
-    }
-
-    #[cfg(not(windows))]
-    #[test]
-    fn isi_folder() {
-        let dir = std::env::temp_dir().join(format!("gennium-timbang-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join("a/b")).unwrap();
-        std::fs::write(dir.join("a/b/c"), "12345").unwrap();
-        std::fs::write(dir.join("d"), "123").unwrap();
-        assert_eq!(weigh(&dir), Some(8));
-        std::os::unix::fs::symlink("/etc/hosts", dir.join("a/b/tautan")).unwrap();
-        assert_eq!(weigh(&dir), None);
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

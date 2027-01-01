@@ -12,11 +12,13 @@ use windows::Win32::UI::WindowsAndMessaging::FindWindowExW;
 
 const KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Gennium");
 
-/// Gennium.exe, stored as an ordinary resource (see build.rs) so that antivirus programs and curious users can
-/// find and inspect it.
-fn app() -> &'static [u8] {
+/// What belongs into the folder, with Gennium.exe last: it only takes the lists it was built with. Both are ordinary
+/// resources (see build.rs) so that antivirus programs and curious users can find and inspect them.
+const PARTS: [(&str, usize); 2] = [("blocker.zip", 2), ("Gennium.exe", 1)];
+
+fn part(id: usize) -> &'static [u8] {
     unsafe {
-        let r = FindResourceW(None, PCWSTR(1 as _), PCWSTR(10 as _)); // RT_RCDATA
+        let r = FindResourceW(None, PCWSTR(id as _), PCWSTR(10 as _)); // RT_RCDATA
         let n = SizeofResource(None, r) as usize;
         match LoadResource(None, r) {
             Ok(g) if n > 0 => std::slice::from_raw_parts(LockResource(g) as *const u8, n),
@@ -165,17 +167,20 @@ fn has_window() -> bool {
 }
 
 /// Write next to it first and then swap, so that the old exe stays intact when the disk is full.
-fn put(exe: &Path) -> Result<(), String> {
-    let app = app();
-    if app.is_empty() {
-        return Err("Gennium.exe".into());
+fn put(dir: &Path) -> Result<(), String> {
+    for (name, id) in PARTS {
+        let (file, all) = (dir.join(name), part(id));
+        if all.is_empty() {
+            return Err(name.into());
+        }
+        let new = file.with_extension("new");
+        let r = std::fs::write(&new, all).and_then(|_| std::fs::rename(&new, &file));
+        if r.is_err() {
+            let _ = std::fs::remove_file(&new);
+        }
+        r.map_err(|e| e.to_string())?;
     }
-    let new = exe.with_extension("new");
-    let r = std::fs::write(&new, app).and_then(|_| std::fs::rename(&new, exe));
-    if r.is_err() {
-        let _ = std::fs::remove_file(&new);
-    }
-    r.map_err(|e| e.to_string())
+    Ok(())
 }
 
 pub fn install(desktop: bool, start: bool, lang: usize, step: impl Fn(f32)) -> Result<PathBuf, String> {
@@ -186,7 +191,7 @@ pub fn install(desktop: bool, start: bool, lang: usize, step: impl Fn(f32)) -> R
         return Err(BUSY.into());
     }
     step(0.2);
-    put(&exe)?;
+    put(&dir)?;
     step(0.6);
     let un = dir.join("Uninstall.exe");
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -211,7 +216,7 @@ pub fn install(desktop: bool, start: bool, lang: usize, step: impl Fn(f32)) -> R
     set(w!("QuietUninstallString"), &format!("{} --uninstall --silent", q(&un)));
     set_num(w!("NoModify"), 1);
     set_num(w!("NoRepair"), 1);
-    set_num(w!("EstimatedSize"), ((app().len() + std::fs::metadata(&un).map_or(0, |m| m.len() as usize)) / 1024) as u32);
+    set_num(w!("EstimatedSize"), ((PARTS.iter().map(|p| part(p.1).len()).sum::<usize>() + std::fs::metadata(&un).map_or(0, |m| m.len() as usize)) / 1024) as u32);
     // The language chosen in the installer is used by Gennium when it first opens.
     let cfg = data().join("pengaturan.json");
     if !cfg.exists() {
@@ -230,7 +235,7 @@ pub fn update(exe: &Path, step: impl Fn(f32)) -> Result<PathBuf, String> {
         return Err(BUSY.into());
     }
     step(0.4);
-    put(exe)?;
+    put(exe.parent().unwrap_or(exe))?;
     step(0.8);
     if exe == home().join("Gennium.exe") {
         let _ = std::env::current_exe().and_then(|me| std::fs::copy(me, home().join("Uninstall.exe")));
@@ -251,7 +256,9 @@ pub fn uninstall(with_data: bool, step: impl Fn(f32)) -> Result<PathBuf, String>
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
         _ => Ok(()),
     };
-    gone(&exe)?;
+    for (name, _) in PARTS {
+        gone(&dir.join(name))?;
+    }
     step(0.3);
     let un = dir.join("Uninstall.exe");
     if std::env::current_exe().is_ok_and(|me| me == un) {

@@ -1,4 +1,4 @@
-"""Turns EasyList and EasyPrivacy into the ad blocker package embedded in Gennium.
+"""Turns EasyList and EasyPrivacy into the ad blocker package of Gennium, and writes its SHA-256 next to it.
 
     python tools/filters.py easylist.txt easyprivacy.txt assets/blocker.zip
 
@@ -12,7 +12,7 @@ never pass through Gennium. Two extra files are read by Gennium itself:
 
 The lists are by The EasyList authors (https://easylist.to/), used under CC BY-SA 3.0. So is the package.
 """
-import collections, json, pathlib, re, sys, zipfile
+import collections, hashlib, json, pathlib, re, sys, zipfile
 
 TYPES = {"script": "script", "image": "image", "stylesheet": "stylesheet", "object": "object", "xmlhttprequest": "xmlhttprequest",
          "subdocument": "sub_frame", "ping": "ping", "websocket": "websocket", "font": "font", "media": "media", "other": "other"}
@@ -170,6 +170,8 @@ def main(easylist, easyprivacy, out):
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for name, text in files.items():
             z.writestr(zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0)), text.encode(), zipfile.ZIP_DEFLATED, 9)
+    out = pathlib.Path(out)
+    out.with_suffix(".sha256").write_text(hashlib.sha256(out.read_bytes()).hexdigest() + "\n")
     print("version", version, "| rules", len(done), "| regex", sum("regexFilter" in r["condition"] for r in done), "| hosts", len(hosts), "| popups", len(popups),
           "| generic", len(generic), "| sites", len(hide), "| no generic", len(no_generic), "| skipped", dict(skipped))
     print({n: len(t.encode()) for n, t in files.items()})

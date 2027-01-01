@@ -5,6 +5,8 @@ Keep this "data" folder next to Gennium.exe. As long as it is there, Gennium
 saves your bookmarks, history, settings, extensions, and website data here
 instead of in your Windows account folder.
 
+- Keep blocker.zip next to Gennium.exe as well. It holds the lists of the ad
+  blocker.
 - To move Gennium, close it first, then move the whole folder.
 - Put it in a folder you can write to, not in Program Files.
 - Windows encrypts website sign-ins and saved passwords for one Windows
