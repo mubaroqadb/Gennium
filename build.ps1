@@ -56,7 +56,7 @@ function New-Portable($exe, $zip) {
     Compress-Archive -Path $portable -DestinationPath $zip -Force
 }
 New-Portable dist\Gennium.exe dist\Gennium-Portable.zip
-# The installer. Gennium-Setup.exe is for updates: of portable copies, and of versions up to 1.4.2.
+# The installer. Gennium-Setup.exe is only for updates of older versions: portable ones up to 1.4.5, others up to 1.4.2.
 $version = (Get-Content Cargo.toml | Select-String '^version = "(.*)"').Matches[0].Groups[1].Value
 $wix = Get-Command wix -ErrorAction SilentlyContinue
 if (-not $wix) { Write-Warning 'The MSI files were not built. They need WiX: dotnet tool install --global wix --version 5.0.2' }

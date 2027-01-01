@@ -1514,10 +1514,9 @@ impl App {
         });
     }
 
-    /// On macOS private windows and other profiles run from the files that are about to be replaced. The user closes them.
+    /// Private windows and other profiles run from the files that are about to be replaced. The user closes them.
     fn others_first(&mut self) -> bool {
-        #[cfg(target_os = "macos")]
-        if crate::renew::others() {
+        if update::others() {
             self.modals.push(Modal::Msg(tr("Tutup jendela Gennium yang lain dulu, lalu coba lagi.").into()));
             return true;
         }

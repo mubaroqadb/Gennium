@@ -25,15 +25,17 @@ fn kunci_pemasang() {
 }
 
 /// The public half of a key that was thrown away, and what it signed: the file below as version 9.1.0.
-const TRIED: &str = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0KdopJ6UWoYZqsQ36f/CrjiYODbp2h46D9FyWOtlPry71aufO1UOiRdjYDOzneN9FvQ767xx0Iu/Ukcb2Gza6g==";
-const SIG: &str = if cfg!(windows) {
-    "MEYCIQD/scadSHePv+ew8Vrf+ZsVG0zucWTzqvz5MbkmZ1dBDQIhANkraraF5TPgakdTXZvGE1kp71gCwsDGsFIrPunUhW87"
+const TRIED: &str = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEFUL5SgepzHkeHaQTZjCG9aJEHMSSobNWkTP76bQvzqouuyDEwThMeHNBWk+Gqp5e1WgnHdfZynLdQdFVHVwL8Q==";
+const SIG: &str = if SMALL {
+    "MEQCIAq/HbLsnLy7s2BkNqG2mHH17txe58h9VG39yTYPdq6wAiB0TNWmaTCS3580VT1zpTEPN4hqQFbuK8zXE27qCjFEuw=="
+} else if cfg!(windows) {
+    "MEQCIDYzzQkn6k+uE5D9m37t4LsPg0fBZCv3n2s8B+8xrgaXAiB7Qtzwu/pQMRckDYMYyujGzQbZpy59TBTj5eDEUU4yyA=="
 } else if cfg!(target_os = "macos") {
-    "MEUCIQD789G/RpsBJ/ooozHq26cZ84M2mbKp1/kMYITYYWLVwQIgAwVVlL299D3QHV6UaDiYfW+8gkMTW5OmThwh+hl21uc="
+    "MEUCIQCudJDF5UyvsF+1BAG4e1TROkEIEmDamv3MAHJ5+vpwPAIgYhekbnyOLViQqN/rbQypE1NvMbgpM4qpiEi/G10Co2I="
 } else if cfg!(target_arch = "aarch64") {
-    "MEUCIQD4UJyG3yN6/PyqSlVnKn/p2vaRs52bgATSGPaieqrCtQIgWeSl6t/MhwSZljf04161EqVHH8jDz7WBlShAbktxnJo="
+    "MEQCIFPovEnjhQY8RWhWGIU/Qh8hQkpZrQMsn2wPZhzwlIWaAiAePCXP82m0yH/m/aZC7zxpHAqjkt1ED/MEHtjEV7ez3g=="
 } else {
-    "MEUCIC5qKyuwI8Mmtsna4SQtmF+xarP+lXTGIBxeRQbkNqtsAiEA+N5YNX2OZy2T91UuJhBsedlpjovwCKlP13IjxK/6IaQ="
+    "MEQCID1tumPQnDVMEfUlM7/oV+8wN3Zn8K9CxHjK+mehtpg9AiAXyHRXUJPP+sJ0IRHWgexTTdESawy9eVj37lX+tzb3CQ=="
 };
 
 /// A fake server replaces GitHub. Only the signed file of the version it was signed for is offered, and only from there.
@@ -43,8 +45,8 @@ fn unduh_dan_cocokkan_sidik() {
     let base = format!("http://{}/", srv.local_addr().unwrap());
     let good: String = sha256(b"ISI INSTALLER").iter().map(|b| format!("{b:02X}")).collect();
     let json = |tag: &str, sha: &str, host: &str, sig: &str| {
-        let sig = if sig.is_empty() { String::new() } else { format!(r#",{{"name":"{SETUP}.sig","browser_download_url":"{base}{sig}"}}"#) };
-        format!(r#"{{"tag_name":"{tag}","assets":[{{"name":"{SETUP}","browser_download_url":"{host}setup","digest":"sha256:{sha}"}}{sig}]}}"#)
+        let sig = if sig.is_empty() { String::new() } else { format!(r#",{{"name":"{FILE}.sig","browser_download_url":"{base}{sig}"}}"#) };
+        format!(r#"{{"tag_name":"{tag}","assets":[{{"name":"{FILE}","browser_download_url":"{host}setup","digest":"sha256:{sha}"}}{sig}]}}"#)
     };
     let pages = [
         json("v9.1.0", &good, &base, "sig"),

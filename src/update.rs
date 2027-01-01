@@ -1,6 +1,7 @@
 //! Updates: read the latest release on GitHub, download its installer, and match the SHA-256 digest. The repository
-//! address comes from `repository` in Cargo.toml. On Windows the installer takes over, on macOS `mac/src/renew.rs`. On Linux,
-//! and wherever Gennium may not replace itself, the user downloads the new version from the page of the release.
+//! address comes from `repository` in Cargo.toml. On Windows the installer takes over, or `src/renew.rs` for a portable
+//! Gennium; on macOS `mac/src/renew.rs`. On Linux, and wherever Gennium may not replace itself, the user downloads the new
+//! version from the page of the release.
 //!
 //! A release only counts when its file is signed with the key of the one who publishes Gennium. That key is not on GitHub,
 //! so whoever takes over the account there cannot send an update. `tools/sign.sh` makes the signature.
@@ -21,8 +22,13 @@ pub enum Msg {
     Failed(String),
 }
 
-const SETUP: &str = if cfg!(windows) {
-    "Gennium-Setup.exe"
+/// For a 32-bit Windows, which has files of its own.
+const SMALL: bool = cfg!(all(windows, target_pointer_width = "32"));
+
+const FILE: &str = if SMALL {
+    "Gennium-Portable-32bit.zip"
+} else if cfg!(windows) {
+    "Gennium-Portable.zip"
 } else if cfg!(target_os = "macos") {
     "Gennium.dmg"
 } else if cfg!(target_arch = "aarch64") {
@@ -31,9 +37,6 @@ const SETUP: &str = if cfg!(windows) {
     "Gennium.deb"
 };
 
-/// For a 32-bit Windows, which has files of its own.
-const SMALL: bool = cfg!(all(windows, target_pointer_width = "32"));
-
 /// Whether this is the Gennium that the installer of Windows put there.
 fn installed() -> bool {
     let here = || std::env::current_exe().ok()?.canonicalize().ok();
@@ -41,13 +44,12 @@ fn installed() -> bool {
     cfg!(windows) && here().is_some_and(|h| place() == Some(h))
 }
 
-/// The file that brings this Gennium up to date. An installed one on Windows gets the installer. A portable one is replaced
-/// where it is.
+/// The file that brings this Gennium up to date. An installed one on Windows gets the installer.
 fn file() -> &'static str {
     match installed() {
         true if SMALL => "Gennium-32bit.msi",
         true => "Gennium.msi",
-        false => SETUP,
+        false => FILE,
     }
 }
 
@@ -84,12 +86,24 @@ pub fn page() -> Option<String> {
     source().map(|(_, files)| format!("{}latest", files.trim_end_matches("download/")))
 }
 
-/// Gennium can install a new version by itself. `Gennium-Setup.exe`, which does it for portable copies, needs 64 bits.
+/// Gennium can install a new version by itself.
 pub fn by_itself() -> bool {
+    #[cfg(windows)]
+    return installed() || crate::renew::able();
     #[cfg(target_os = "macos")]
     return crate::renew::place().is_some();
-    #[cfg(not(target_os = "macos"))]
-    return cfg!(windows) && (!SMALL || installed());
+    #[cfg(target_os = "linux")]
+    false
+}
+
+/// Another Gennium runs from the files that are about to be replaced. The installer of Windows deals with that by itself.
+pub fn others() -> bool {
+    #[cfg(windows)]
+    return !installed() && crate::renew::others();
+    #[cfg(target_os = "macos")]
+    return crate::renew::others();
+    #[cfg(target_os = "linux")]
+    false
 }
 
 fn numbers(v: &str) -> Option<[u32; 3]> {
@@ -108,6 +122,8 @@ fn newer(new: &str, now: &str) -> bool {
 
 /// The latest release, when it is newer than this version and its file is signed.
 pub fn check(api: &str, trusted: &str) -> Option<News> {
+    #[cfg(windows)]
+    crate::renew::tidy();
     ask(KEY, api, trusted)
 }
 
@@ -153,6 +169,14 @@ pub fn prepare(file: PathBuf, _version: &str) -> Result<PathBuf, String> {
         let _ = file.parent().map(std::fs::remove_dir_all);
         new?
     };
+    #[cfg(windows)]
+    let file = if installed() {
+        file
+    } else {
+        let new = crate::renew::stage(&file);
+        let _ = file.parent().map(std::fs::remove_dir_all);
+        new?
+    };
     Ok(file)
 }
 
@@ -160,23 +184,27 @@ pub fn prepare(file: PathBuf, _version: &str) -> Result<PathBuf, String> {
 pub fn start(ready: &Path) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     return crate::renew::start(ready);
-    #[cfg(not(target_os = "macos"))]
-    if ready.extension().is_some_and(|e| e == "msi") {
+    #[cfg(windows)]
+    {
         *LAST.lock().unwrap_or_else(|e| e.into_inner()) = Some(ready.into());
-        return Ok(());
+        Ok(())
     }
-    #[cfg(not(target_os = "macos"))]
-    std::env::current_exe().and_then(|e| std::process::Command::new(ready).arg("--update").arg(e).spawn()).map(|_| ()).map_err(|e| e.to_string())
+    #[cfg(target_os = "linux")]
+    Err(ready.display().to_string()) // `by_itself` says no
 }
 
-/// An installer of Windows that waits for the end of Gennium.
-#[cfg(not(target_os = "macos"))]
+/// What waits for the end of Gennium: an installer of Windows, or the folder with the files for a portable Gennium.
+#[cfg(windows)]
 static LAST: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
 
-/// The last thing Gennium does. Windows would ask to close it if the installer came while it is still there.
+/// The last thing Gennium does. Windows would ask to close it if the installer came while it is still there. `free`: see
+/// `renew::finish`.
 #[cfg(windows)]
-pub fn finish() -> std::io::Result<()> {
+pub fn finish(free: impl FnOnce()) -> std::io::Result<()> {
     let Some(ready) = LAST.lock().unwrap_or_else(|e| e.into_inner()).take() else { return Ok(()) };
+    if !installed() {
+        return crate::renew::finish(&ready, free);
+    }
     let msiexec = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into())).join("System32\\msiexec.exe");
     std::process::Command::new(msiexec).arg("/i").arg(ready).arg("/passive").spawn().map(|_| ())
 }

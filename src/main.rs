@@ -20,6 +20,7 @@ mod mister;
 mod media;
 mod note;
 mod passwords;
+mod renew;
 mod scene;
 mod shell;
 mod shop;
@@ -89,17 +90,27 @@ fn main() {
         let mut h = DefaultHasher::new();
         dir.hash(&mut h);
         let tag = HSTRING::from(format!("Gennium-{:016x}", h.finish()));
+        let mut only = None; // kept until the process ends, or until a new version opens
         if !private {
-            let _mutex = CreateMutexW(None, false, &tag); // deliberately kept alive until the process ends
+            only = CreateMutexW(None, false, &tag).ok();
             if GetLastError() == ERROR_ALREADY_EXISTS {
                 hand_over(&tag, url);
                 return;
             }
         }
-        if let Err(e) = run(dir, private, url, &tag) {
+        if let Err(e) = run(dir.clone(), private, url, &tag) {
             fatal(&format!("Gennium gagal dibuka.\n\n{e}"));
         }
-        if let Err(e) = update::finish() {
+        let free = || {
+            for _ in 0..100 {
+                if !engine::running(&dir) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            only.map(|m| CloseHandle(m));
+        };
+        if let Err(e) = update::finish(free) {
             fatal(&format!("{}\n\n{e}", lang::tr("Pembaruan gagal. Coba lagi nanti.")));
         }
     }

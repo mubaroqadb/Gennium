@@ -51,6 +51,7 @@ For anything larger than a small fix, open an issue first so we can agree on the
 | `src/translate.rs` | Translator for pages and selected text, contributed by [PhamTriHien](https://github.com/PhamTriHien) |
 | `src/moving.rs` | Export and import of bookmarks, history, and settings, for moving to another computer |
 | `src/web.rs` | The requests Gennium itself sends |
+| `src/update.rs`, `src/renew.rs` | New versions: finding and checking them, and how a portable Gennium on Windows puts one in its own place |
 | `src/blocker.rs`, `src/zip.rs` | The ad blocker with its lists, and the reader of ZIP packages for them and for extensions |
 | `mac/` | The macOS edition: WebKit, AppKit, and the comparison with other browsers; see [its own page](mac/README.md) |
 | `linux/` | The Linux edition: WebKitGTK and GTK 4; see [its own page](linux/README.md) |
@@ -98,7 +99,7 @@ For Windows, the same source gives the same `Gennium.exe` and `Gennium-Setup.exe
 
 Make a new catalog of the store as well, with `python3 tools/shop.py build`: it is valid for 90 days, and the one in `assets/shop/` comes with Gennium. `publish` brings it to those who have an older version.
 
-Gennium only offers a new version when its file is signed. `tools/sign.sh VERSION FILE` makes `FILE.sig` for `Gennium.msi`, `Gennium-32bit.msi`, `Gennium-Setup.exe`, `Gennium.dmg`, `Gennium.deb`, `Gennium-arm64.deb`, and the two archives for Linux; the signatures are uploaded with the release, and the installers in one line check them as well. It refuses a file without the attestation of that workflow, so sign what was downloaded from GitHub. The key is in the Keychain of the one who publishes and nowhere else, `KEY` in `src/update.rs` is its public half.
+Gennium only offers a new version when its file is signed. `tools/sign.sh VERSION FILE` makes `FILE.sig` for `Gennium.msi`, `Gennium-32bit.msi`, `Gennium-Portable.zip`, `Gennium-Portable-32bit.zip`, `Gennium-Setup.exe`, `Gennium.dmg`, `Gennium.deb`, `Gennium-arm64.deb`, and the two archives for Linux; the signatures are uploaded with the release, and the installers in one line check them as well. It refuses a file without the attestation of that workflow, so sign what was downloaded from GitHub. The key is in the Keychain of the one who publishes and nowhere else, `KEY` in `src/update.rs` is its public half.
 
 The new version number goes into `main` with a pull request too: four `Cargo.toml` and three `Cargo.lock` files. Once it is approved, the tag `v` with that number is set on its last commit and starts the workflow. The pull request is merged when the release is out, so that the links in the README never lead to files that are not there yet.
 
