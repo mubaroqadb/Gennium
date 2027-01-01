@@ -1,9 +1,10 @@
 //! The web engine: WebKit, built into macOS. The same functions as `src/engine.rs`, which does this with WebView2.
 //! Callbacks here never touch the application state directly; everything goes through `post`.
 #![allow(non_upper_case_globals)] // error numbers keep their names from Foundation
-use crate::app::{post, Cmd, Ev, ExtEv, May, Share};
+use crate::app::{post, Cmd, Ev, ExtEv, JarFor, May, Share};
 use crate::climb::Way;
 use crate::gfx::Image;
+use crate::jar::Keep;
 use crate::store::host_of;
 use block2::{DynBlock, RcBlock};
 use objc2::rc::{Retained, Weak as ObjcWeak};
@@ -73,6 +74,7 @@ pub type DlOp = Rc<Load>;
 
 /// One running engine: where it keeps its data, and what all pages share.
 pub struct World {
+    dir: PathBuf,
     store: Retained<WKWebsiteDataStore>,
     /// Shared by the private tabs that are open at the same time, and gone with the last of them.
     hidden: RefCell<ObjcWeak<WKWebsiteDataStore>>,
@@ -91,7 +93,7 @@ pub struct World {
 /// A page that is about to be made.
 pub struct Blank {
     host: HWND,
-    private: bool,
+    keep: Keep,
 }
 
 impl Blank {
@@ -166,6 +168,7 @@ pub fn create_env(dir: &Path, dns: &str, _grab: &str, _lean: bool, _soft: bool) 
         let store = WKWebsiteDataStore::dataStoreForIdentifier(&uuid_of(dir, "situs"), mtm());
         route(&store, proxy.as_deref());
         World {
+            dir: dir.into(),
             hidden: Default::default(),
             proxy,
             rules: Default::default(),
@@ -183,9 +186,15 @@ pub fn create_env(dir: &Path, dns: &str, _grab: &str, _lean: bool, _soft: bool) 
 }
 
 impl World {
-    fn store_for(&self, private: bool) -> Retained<WKWebsiteDataStore> {
-        if !private {
-            return self.store.clone();
+    fn store_for(&self, keep: Keep) -> Retained<WKWebsiteDataStore> {
+        match keep {
+            Keep::Own => return self.store.clone(),
+            Keep::Nowhere => {}
+            Keep::Jar(n) => {
+                let s = jar_store(&self.dir, n);
+                route(&s, self.proxy.as_deref());
+                return s;
+            }
         }
         if let Some(s) = self.hidden.borrow().load() {
             return s;
@@ -198,9 +207,26 @@ impl World {
     }
 }
 
-pub fn create_view(_env: &Env, host: HWND, id: u64, private: bool) -> Res<()> {
-    post(Ev::ViewReady(id, Ok(Blank { host, private })));
+pub fn create_view(_env: &Env, host: HWND, id: u64, keep: Keep) -> Res<()> {
+    post(Ev::ViewReady(id, Ok(Blank { host, keep })));
     Ok(())
+}
+
+/// Where container `n` keeps its website data.
+fn jar_store(dir: &Path, n: u32) -> Retained<WKWebsiteDataStore> {
+    // SAFETY: on the main thread.
+    unsafe { WKWebsiteDataStore::dataStoreForIdentifier(&uuid_of(dir, &crate::jar::store(n)), mtm()) }
+}
+
+fn empty(s: &WKWebsiteDataStore) {
+    // SAFETY: on the main thread with live objects.
+    unsafe { s.removeDataOfTypes_modifiedSince_completionHandler(&WKWebsiteDataStore::allWebsiteDataTypes(mtm()), &NSDate::distantPast(), &RcBlock::new(|| ())) };
+}
+
+/// Delete what container `n` has stored.
+pub fn empty_jar(_env: Option<&Env>, dir: &Path, n: u32) -> bool {
+    empty(&jar_store(dir, n));
+    true
 }
 
 pub fn file_url(p: &Path) -> Retained<NSURL> {
@@ -459,7 +485,7 @@ pub struct Inner {
     pub id: u64,
     me: Weak<Inner>,
     host: HWND,
-    private: bool,
+    keep: Keep,
     env: Env,
     /// Replaced when a tab moves between websites and the pages of an extension, which need another setup.
     web: RefCell<Retained<Web>>,
@@ -636,14 +662,14 @@ fn yes(o: &AnyObject, key: &NSString) {
     let _: () = unsafe { msg_send![o, setValue: &*NSNumber::new_bool(true), forKey: key] };
 }
 
-fn build(env: &Env, private: bool, kind: &str) -> Retained<WKWebViewConfiguration> {
+fn build(env: &Env, keep: Keep, kind: &str) -> Retained<WKWebViewConfiguration> {
     // SAFETY: on the main thread with live objects.
     unsafe {
         let own = if kind.is_empty() { None } else { env.exts.setup(kind) };
         let c = own.unwrap_or_else(|| {
             let c = WKWebViewConfiguration::new(mtm());
-            c.setWebsiteDataStore(&env.store_for(private));
-            if !private {
+            c.setWebsiteDataStore(&env.store_for(keep));
+            if keep != Keep::Nowhere {
                 env.exts.attach(&c);
             }
             c
@@ -744,15 +770,15 @@ fn ext_of(url: &str) -> &str {
 }
 
 impl Inner {
-    fn new(env: &Env, host: HWND, id: u64, private: bool, own: Option<&WKWebViewConfiguration>) -> Rc<Self> {
+    fn new(env: &Env, host: HWND, id: u64, keep: Keep, own: Option<&WKWebViewConfiguration>) -> Rc<Self> {
         let i = Rc::new_cyclic(|me: &Weak<Inner>| {
             let hand = Hand::new(me.clone());
             let web = match own {
                 Some(c) => make(c, &hand, false),
-                None => make(&build(env, private, ""), &hand, true),
+                None => make(&build(env, keep, ""), &hand, true),
             };
             Inner {
-                id, me: me.clone(), host, private, env: env.clone(), web: RefCell::new(web), hand: RefCell::new(hand), kind: Default::default(), frame: Cell::new(NSRect::ZERO),
+                id, me: me.clone(), host, keep, env: env.clone(), web: RefCell::new(web), hand: RefCell::new(hand), kind: Default::default(), frame: Cell::new(NSRect::ZERO),
                 shown: Cell::new(false), ours: Cell::new(false), stopped: Cell::new(0), missing: Default::default(), form: Default::default(), climb: Default::default(), met: Cell::new(false), muted: Cell::new(false), zoom: Cell::new(1.0), unlit: Default::default(), under: Default::default(),
                 died: Cell::new(None), logo: Default::default(), rules_on: Cell::new(0), talk: Default::default(), held: Default::default(), touched: Cell::new(None), typed: Cell::new(true), typed_below: Cell::new(false), frozen: Cell::new(false), missed: Cell::new(false), lost: Cell::new(false),
             }
@@ -801,7 +827,7 @@ impl Inner {
         if *self.kind.borrow() == kind {
             return;
         }
-        let fresh = make(&build(&self.env, self.private, kind), &self.hand.borrow(), true);
+        let fresh = make(&build(&self.env, self.keep, kind), &self.hand.borrow(), true);
         self.kind.replace(kind.into());
         let old = self.web.replace(fresh);
         unmake(&old, &self.hand.borrow(), self.frozen.replace(false));
@@ -1142,6 +1168,9 @@ impl Inner {
                     let at = m.indexOfItem(i);
                     if web {
                         m.insertItem_atIndex(&item(crate::lang::tr("Buka tautan di tab latar belakang"), BACK), at + 1);
+                        if self.keep != Keep::Nowhere {
+                            m.insertItem_atIndex(&item(crate::lang::tr("Buka tautan di kontainer"), JAR), at + 2);
+                        }
                     }
                     i.setTitle(&NSString::from_str(crate::lang::tr("Buka di tab baru")));
                 }
@@ -1171,6 +1200,7 @@ impl Inner {
         let (u, id) = (self.under.borrow().clone(), self.id);
         match tag {
             BACK => post(Ev::OpenBack(id, u.link)),
+            JAR => post(Ev::JarMenu(JarFor::Link(id, u.link))),
             SEARCH => post(Ev::Search(id, u.text.chars().take(500).collect())),
             TRANSLATE => {
                 // A longer text is cut off, and the dots show it.
@@ -1184,6 +1214,7 @@ impl Inner {
 }
 
 const BACK: isize = 1;
+const JAR: isize = 4;
 const SEARCH: isize = 2;
 const TRANSLATE: isize = 3;
 
@@ -1689,7 +1720,7 @@ impl Hand {
             win.setReleasedWhenClosed(false);
             win
         };
-        let inner = Inner::new(&p.env, p.host, OWN_ID, p.private, Some(c));
+        let inner = Inner::new(&p.env, p.host, OWN_ID, p.keep, Some(c));
         inner.shown.set(true);
         let web = inner.web();
         web.setHidden(false);
@@ -1744,8 +1775,8 @@ fn on_main(f: impl FnOnce() + 'static) -> impl FnOnce() + Send + 'static {
 
 impl View {
     pub fn new(b: Blank, env: &Env, id: u64) -> Res<Self> {
-        let inner = Inner::new(env, b.host, id, b.private, None);
-        if !b.private && id != POP_ID {
+        let inner = Inner::new(env, b.host, id, b.keep, None);
+        if b.keep != Keep::Nowhere && id != POP_ID {
             env.exts.opened(&inner);
         }
         let v = Self { inner, suspended: false };
@@ -2050,10 +2081,8 @@ impl View {
     pub fn downloads(&self) {}
     pub fn clear_data(&self) {
         // SAFETY: on the main thread with live objects.
-        unsafe {
-            let s = self.web().configuration().websiteDataStore();
-            s.removeDataOfTypes_modifiedSince_completionHandler(&WKWebsiteDataStore::allWebsiteDataTypes(mtm()), &NSDate::distantPast(), &RcBlock::new(|| ()));
-        }
+        let s = unsafe { self.web().configuration().websiteDataStore() };
+        empty(&s);
     }
     /// Ask where to save the page, as a web archive: one file with everything in it.
     pub fn save_page(&self) {
@@ -2088,6 +2117,8 @@ impl View {
         }));
     }
     /// Match the loaded extensions with the list (id, folder, on, removed).
+    /// One controller serves all stores here, so the extensions are there already.
+    pub fn fill_jar(&self, _want: Vec<(String, PathBuf, bool)>, _gone: Vec<String>, _fresh: bool) {}
     pub fn sync_exts(&self, want: Vec<(String, PathBuf, bool, bool)>) {
         for (id, dir, on, gone) in want {
             // WebKit loads extensions anew every time, but only the first time is news to the user.

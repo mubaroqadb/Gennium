@@ -5,6 +5,9 @@ use super::*;
 /// `group` marker on the Rename popup that means "create a new profile" instead of renaming a group.
 const PROFILE_NEW: u8 = 255;
 pub(super) const FOLDER_NEW: u8 = 254;
+/// The same for the name of a new container, and of one that is there.
+pub(super) const JAR_NEW: u8 = 249;
+pub(super) const JAR_NAME: u8 = 248;
 const AWAKE_NEW: u8 = 252;
 /// Add one of the user's own search engines, or edit it when `search_for` is set.
 pub(super) const SEARCH_NEW: u8 = 250;
@@ -157,6 +160,8 @@ const EDGE: i32 = 5;
 #[derive(Clone, Copy, PartialEq)]
 enum Look {
     Row,
+    /// A row with a disc in the color of a container.
+    Dot(u8),
     /// How much memory is in use, with a bar.
     Gauge,
     /// The gradient ribbon at the top of the main menu.
@@ -176,6 +181,9 @@ enum Look {
     /// The bottom line of the main menu: memory use first, then icons whose name takes its place when selected.
     Foot,
 }
+
+/// The colors of tab groups and containers.
+const COLORS: [&str; 6] = ["Merah", "Oranye", "Kuning", "Hijau", "Biru", "Ungu"];
 
 /// Icon, shortcut, and Gennium's own wording (or none) for an entry of the page's right-click menu.
 fn page_look(name: &str) -> (&'static str, &'static str, &'static str) {
@@ -1140,6 +1148,23 @@ impl App {
                 self.offer_w = bw + s(8);
             }
         }
+        // Which container this tab is in. On a new tab, where the address box is on the page, it stands alone.
+        let jar = self.jars.get(self.tabs[self.active].jar).map(|j| (j.name().to_string(), Self::hue(j.color)));
+        if let (Some((name, col)), 0) = (jar, self.offer_w) {
+            let bw = (c.text_width(&name, &self.fonts.semi) + s(32)).min(s(160));
+            if o.right - o.left > bw + s(170) {
+                let x = if home { o.left + s(4) } else { o.right - self.omni_icons() - bw };
+                let r = rect(x, o.top + s(4), bw, s(26));
+                let g = self.glow(Hit::Jar);
+                c.round(&r, s(10), ((0x30 as f32 + g * 40.0) as u32) << 24 | col & 0xff_ffff);
+                c.round(&rect(r.left + s(9), r.top + s(9), s(8), s(8)), s(4), op(col));
+                c.text(&name, &RECT { left: r.left + s(23), right: r.right - s(7), ..r }, &self.fonts.semi, k.text, LEFT);
+                if !home {
+                    self.hits.push((r, Hit::Jar));
+                    self.offer_w = bw + s(8);
+                }
+            }
+        }
         if offer != self.offer_w {
             post(Ev::Anim); // the address box adjusts its width as well
         }
@@ -1257,6 +1282,16 @@ impl App {
 
     pub(super) fn group_color(&self, g: u8) -> Option<u32> {
         self.groups.get((g as usize).checked_sub(1)?).map(|g| Self::GROUP_COLS[(g.color as usize - 1) % 6])
+    }
+
+    /// The color of container `id`, if there is such a one.
+    pub(super) fn jar_color(&self, id: u32) -> Option<u32> {
+        self.jars.get(id).map(|j| Self::hue(j.color))
+    }
+
+    /// Color 1..=6 of tab groups and containers.
+    fn hue(n: u8) -> u32 {
+        Self::GROUP_COLS[(n.max(1) as usize - 1) % 6]
     }
 
     /// Strip color for tab groups 1..=6.
@@ -1377,6 +1412,12 @@ impl App {
             } else {
                 c.text(g, &ir, &self.fonts.icon, ac, CENTER);
             }
+        }
+        if let Some(col) = self.jar_color(t.jar) {
+            // A moon in the color of its container.
+            let at = rect(ir.right - s(5), ir.bottom - s(6), s(8), s(8));
+            c.round(&inset(&at, -s(1)), s(5), op(back));
+            c.round(&at, s(4), op(col));
         }
         if t.sleeps() && !on && !t.loading {
             // Its page is asleep and takes little memory: the icon is dim.
@@ -2513,6 +2554,9 @@ impl App {
                         foot("\u{E713}", "Pengaturan", Ev::Cmd(Cmd::Settings)),
                         foot("\u{E7E8}", "Keluar", Ev::Cmd(Cmd::Quit)),
                     ];
+                    if !self.private {
+                        v.insert(3, slim("\u{E7B8}", "Tab kontainer", Cmd::Jar));
+                    }
                     self.widen(&mut v, 318);
                     self.open_menu(v, 318, 1, Some(Hit::Menu));
                 }
@@ -2616,6 +2660,9 @@ impl App {
                         v.push(Item { on: true, ..item("\u{EA8F}", "Notifikasi situs ini", "", Some(Ev::NoteForget(o))) });
                     }
                     v.push(item("\u{E790}", "Grup warna", "", Some(Ev::GroupMenu(id))));
+                    if !self.private && self.index(id).is_some_and(|i| self.tabs[i].page == Page::Web && self.tabs[i].url.starts_with("http")) {
+                        v.push(item("\u{E7B8}", "Buka ulang di kontainer", "", Some(Ev::JarMenu(JarFor::Tab(id)))));
+                    }
                     v.push(sep());
                     v.push(item("\u{E711}", "Tutup tab", &keys::text(Cmd::CloseTab), Some(Ev::CloseTab(id))));
                     v.push(item("\u{E8BB}", "Tutup tab lainnya", "", Some(Ev::CloseOthers(id))));
@@ -2637,6 +2684,55 @@ impl App {
                     }
                     self.open_menu(v, 300, 3, None);
                 }
+                Modal::JarMenu(what) => {
+                    let (head, now) = match &what {
+                        JarFor::New => ("Tab kontainer", u32::MAX),
+                        JarFor::Tab(id) => ("Buka ulang di kontainer", self.index(*id).map_or(0, |i| self.tabs[i].jar)),
+                        JarFor::Link(id, _) => ("Buka tautan di kontainer", self.index(*id).map_or(0, |i| self.tabs[i].jar)),
+                    };
+                    let mut v = vec![item("", head, "", None)];
+                    if now != u32::MAX && now != 0 {
+                        v.push(item("\u{E8A7}", "Tanpa kontainer", "", Some(Ev::JarOpen(what.clone(), 0))));
+                    }
+                    for j in &self.jars.list {
+                        v.push(Item { look: Look::Dot(j.color), glyph: "", text: j.name().into(), key: String::new(), on: j.id == now, ev: Some(Ev::JarOpen(what.clone(), j.id)) });
+                    }
+                    v.push(sep());
+                    if self.jars.list.len() < crate::jar::MOST {
+                        v.push(item("\u{E710}", "Kontainer baru…", "", Some(Ev::JarNew(what.clone()))));
+                    }
+                    if matches!(what, JarFor::New) && !self.jars.list.is_empty() {
+                        v.push(item("\u{E713}", "Atur kontainer", if lang::rtl() { "‹" } else { "›" }, Some(Ev::JarList)));
+                    }
+                    let at = match what {
+                        JarFor::New => Some(Hit::Menu),
+                        JarFor::Tab(_) if self.hover == Some(Hit::Jar) => Some(Hit::Jar),
+                        _ => None,
+                    };
+                    self.open_menu(v, 270, 9, at);
+                }
+                Modal::JarList => {
+                    let mut v = vec![item("", "Atur kontainer", "", None)];
+                    for j in &self.jars.list {
+                        v.push(Item { look: Look::Dot(j.color), glyph: "", text: j.name().into(), key: if lang::rtl() { "‹" } else { "›" }.into(), on: false, ev: Some(Ev::JarOne(j.id)) });
+                    }
+                    self.open_menu(v, 270, 9, Some(Hit::Menu));
+                }
+                Modal::JarOne(id) => {
+                    let Some(j) = self.jars.get(id) else { continue };
+                    let mut v = vec![Item { text: j.name().into(), ..item("", "", "", None) }, item("\u{E8AC}", "Ganti nama", "", Some(Ev::JarName(id))), sep()];
+                    for (n, name) in COLORS.iter().enumerate() {
+                        let c = n as u8 + 1;
+                        v.push(Item { look: Look::Dot(c), on: j.color == c, ..item("", name, "", Some(Ev::JarColor(id, c))) });
+                    }
+                    v.push(sep());
+                    v.push(item("\u{E74D}", "Hapus kontainer", "", Some(Ev::JarAsk(id))));
+                    self.open_menu(v, 240, 9, Some(Hit::Menu));
+                }
+                Modal::AskJar(id) => {
+                    let Some(name) = self.jars.get(id).map(|j| j.name().to_string()) else { continue };
+                    self.open_ask(trf("Hapus kontainer {}? Tabnya ditutup, lalu cookie, login, dan data situsnya dihapus.", &[&name]), "Hapus", Some(Ev::JarDrop(id)), true)
+                }
                 Modal::GroupMenu(id) => {
                     let cur = self.index(id).map_or(0, |i| self.tabs[i].group);
                     let mut v = vec![item("\u{E710}", "Grup baru", "", Some(Ev::NewGroup(id)))];
@@ -2650,7 +2746,7 @@ impl App {
                         v.push(sep());
                         v.push(item("\u{E8AC}", "Ganti nama grup", "", Some(Ev::RenameGroup(cur))));
                         v.push(item(if collapsed { "\u{E710}" } else { "\u{E738}" }, if collapsed { "Buka grup" } else { "Lipat grup" }, "", Some(Ev::Collapse(cur))));
-                        for (n, name) in ["Merah", "Oranye", "Kuning", "Hijau", "Biru", "Ungu"].iter().enumerate() {
+                        for (n, name) in COLORS.iter().enumerate() {
                             let c = n as u8 + 1;
                             v.push(Item { look: Look::Row, glyph: "\u{EA3B}", text: tr(name).to_string(), key: String::new(), on: color == c, ev: Some(Ev::Recolor(cur, c)) });
                         }
@@ -2950,6 +3046,9 @@ impl App {
         if id != 0 && link.starts_with("http") {
             v.push(row("\u{E8A7}", tr("Buka di tab baru").into(), "", Some(Ev::OpenTab(id, link.into()))));
             v.push(row("\u{E7C4}", tr("Buka tautan di tab latar belakang").into(), "", Some(Ev::OpenBack(id, link.into()))));
+            if !self.private && self.tabs[self.active].burn.is_none() {
+                v.push(row("\u{E7B8}", tr("Buka tautan di kontainer").into(), "", Some(Ev::JarMenu(JarFor::Link(id, link.into())))));
+            }
         }
         for i in items {
             // A new window is a tab in Gennium, and that entry is already there.
@@ -3080,7 +3179,7 @@ impl App {
             let at = (i - first) as i32;
             let (r, h) = match it.look {
                 Look::Row if it.text.is_empty() => (rect(s(6), y, w - s(12), s(LINE)), s(LINE)),
-                Look::Row | Look::Off | Look::Info | Look::Slim => (rect(s(6), y, w - s(12), s(ROW)), s(ROW)),
+                Look::Row | Look::Dot(_) | Look::Off | Look::Info | Look::Slim => (rect(s(6), y, w - s(12), s(ROW)), s(ROW)),
                 Look::Gauge => (rect(s(6), y, w - s(12), s(38)), s(38)),
                 Look::Banner => (rect(s(6), y, w - s(12), s(66)), s(74)),
                 Look::Site => (rect(s(6), y, w - s(12), s(56)), s(60)),
@@ -3098,7 +3197,7 @@ impl App {
                 Look::Foot => (rect(w - s(6) - (n - at) * s(36), y + s(11), s(36), s(32)), s(43)),
             };
             out.push(r);
-            if at == n - 1 || matches!(it.look, Look::Row | Look::Gauge | Look::Off | Look::Info | Look::Slim) || it.look == Look::Half && at % 2 == 1 {
+            if at == n - 1 || matches!(it.look, Look::Row | Look::Dot(_) | Look::Gauge | Look::Off | Look::Info | Look::Slim) || it.look == Look::Half && at % 2 == 1 {
                 y += h;
             }
         }
@@ -3530,6 +3629,11 @@ impl App {
                     self.save_settings();
                 } else if g == SEARCH_NEW {
                     self.keep_search(&name);
+                } else if g == JAR_NEW {
+                    self.named_jar(&name);
+                } else if g == JAR_NAME {
+                    self.jars.rename(self.jar_at, &name);
+                    self.save_jars();
                 } else if g == MARK_NAME {
                     let name: String = name.trim().chars().take(200).collect();
                     if let (Some(m), false) = (self.marks.get_mut(self.mark_for), name.is_empty()) {
@@ -3771,7 +3875,7 @@ impl App {
                             c.round(&RECT { right: b.left + w.max(s(5)), ..b }, s(2), ga);
                             continue;
                         }
-                        Look::Row => {}
+                        Look::Row | Look::Dot(_) => {}
                     }
                     if it.text.is_empty() {
                         c.fill(&rect(s(14), r.top + s(LINE / 2), p.w - s(28), 1), k.hover);
@@ -3787,6 +3891,10 @@ impl App {
                     let g = rect(r.left + s(7), r.top, s(28), s(ROW));
                     let fg = if on || it.on { self.ac() } else { k.dim };
                     match &it.ev {
+                        _ if matches!(it.look, Look::Dot(_)) => {
+                            let Look::Dot(n) = it.look else { continue };
+                            c.round(&rect(g.left + s(9), (g.top + g.bottom) / 2 - s(5), s(10), s(10)), s(5), op(Self::hue(n)));
+                        }
                         Some(Ev::OpenMark(u)) => self.badge(&c, u, &it.text, g.left + s(5), g.top + s(5), s(18), self.logo(host_of(u)).as_ref()),
                         _ => c.text(it.glyph, &g, &self.fonts.icon, fg, CENTER),
                     }
@@ -3806,6 +3914,8 @@ impl App {
                     AWAKE_NEW => (tr("Situs yang tidak ditidurkan"), tr("Alamat situs, misalnya spotify.com"), tr("Tambah")),
                     SEARCH_NEW => (tr("Mesin pencari sendiri"), tr("Alamat pencarian, dengan %s di tempat kata kunci"), tr("Simpan")),
                     MARK_NAME => (tr("Ganti nama bookmark"), tr("Nama"), tr("Simpan")),
+                    JAR_NEW => (tr("Kontainer baru"), tr("Cookie dan login situsnya terpisah dari tab lain"), tr("Buat")),
+                    JAR_NAME => (tr("Ganti nama kontainer"), tr("Nama"), tr("Simpan")),
                     FOLDER_NEW => (tr("Folder baru"), tr("Nama folder"), tr("Buat")),
                     FOLDER_NAME => (tr("Ganti nama folder"), tr("Nama folder"), tr("Simpan")),
                     _ => (tr("Ganti nama grup"), tr("Nama grup"), tr("Simpan")),

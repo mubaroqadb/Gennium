@@ -195,6 +195,13 @@ mod tests {
                 assert!(table(0).contains_key(key.as_str()), "belum diterjemahkan: {key}");
             }
         }
+        // The entries of menus, which are translated on their way there, and lists of names.
+        let menus = include_str!("ui.rs").split("(\"\\u{").filter_map(|p| p.split_once("}\", \"")).filter(|p| p.0.len() == 4).map(|p| p.1);
+        let list = |src: &'static str, from: &str| src.split(from).nth(1).and_then(|p| p.split("];").next()).unwrap().split('"').skip(1).step_by(2);
+        let names = list(include_str!("ui.rs"), "const COLORS: [&str; 6] = [").chain(list(include_str!("jar.rs"), "const FIRST: [(&str, u8); 4] = ["));
+        for key in menus.filter_map(|p| p.split('"').next()).chain(names).filter(|k| !k.is_empty() && !k.contains('+')) {
+            assert!(table(0).contains_key(key), "belum diterjemahkan: {key}");
+        }
         assert_eq!(trf("{} mnt {} dtk", &[&1, &2]), "1 min 2 s");
         let visits = |n: usize| trf("{} kunjungan tersimpan di komputer ini", &[&n]);
         assert_eq!((visits(1).as_str(), visits(2).as_str()), ("1 visit saved on this computer", "2 visits saved on this computer"));

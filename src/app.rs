@@ -7,6 +7,7 @@ use crate::carbon;
 use crate::engine::{self, Env, View};
 use crate::gfx::*;
 use crate::icon;
+use crate::jar::{self, Jars, Keep};
 use crate::keys;
 use crate::lang::{self, tr, trf};
 use crate::look::{self, own};
@@ -102,7 +103,7 @@ type Painted = (String, i32, i32, Vec<u32>);
 pub enum Cmd {
     NewTab, CloseTab, Reopen, NextTab, PrevTab, TabN(usize), FocusUrl, Reload, Back, Forward, Home,
     Star, History, Bookmarks, Downloads, Settings, Memory, Private, ToggleBar, Fullscreen, Print, SavePage,
-    ZoomIn, ZoomOut, ZoomReset, Quit, Burn, Unfull,
+    ZoomIn, ZoomOut, ZoomReset, Quit, Burn, Jar, Unfull,
     Pip, SideTabs, Extensions, Reader, Translate, Media,
     #[cfg(target_os = "linux")]
     Find,
@@ -202,6 +203,17 @@ pub enum Ev {
     Mute(u64),
     Pin(u64),
     Group(u64, u8),
+    /// Choose a container for something, open it in one, or make a new one for it.
+    JarMenu(JarFor),
+    JarOpen(JarFor, u32),
+    JarNew(JarFor),
+    /// All containers, one of them, and what can be done with it.
+    JarList,
+    JarOne(u32),
+    JarName(u32),
+    JarColor(u32, u8),
+    JarAsk(u32),
+    JarDrop(u32),
     GroupMenu(u64),
     NewGroup(u64),
     Recolor(u8, u8),
@@ -407,6 +419,10 @@ pub enum Modal {
     /// Bookmarks that do not fit on the bar, starting at this index.
     MoreMarks(usize),
     AskFolder(String),
+    JarMenu(JarFor),
+    JarList,
+    JarOne(u32),
+    AskJar(u32),
     AskNotes(engine::NoteAsk, String),
     NotesOff,
     ImportMenu,
@@ -460,7 +476,7 @@ pub const SEEK_ID: i32 = 2;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Hit {
-    Tab(u64), TabClose(u64), TabAudio(u64), NewTab, Side, Back, Forward, Reload, Home, Star, Reader, Translate, Media, Menu, Omni, Lock, Tool(u8),
+    Tab(u64), TabClose(u64), TabAudio(u64), NewTab, Side, Back, Forward, Reload, Home, Star, Reader, Translate, Media, Menu, Omni, Lock, Jar, Tool(u8),
     Mark(usize), Folder(usize), MoreMarks(usize), Row(usize), RowDel(usize), ClearHistory, AddMark, Seek, SeekClear, Bar,
     Close, Max, Min, Meter, Carbon, Burn, Prefs, Command, Found(usize), Agent(usize), Shield, Nav(usize), Set(u8, u8), Group(u8),
     Downloads, PickDns, Bare, Upgrade, NoNews, Dl(usize, u8), Ext(usize, u8), Shop(usize), Intro(u8),
@@ -502,6 +518,14 @@ impl Page {
     }
 }
 
+/// What a container is chosen for: a new tab, a page that is open in a tab, or a link on it.
+#[derive(Clone)]
+pub enum JarFor {
+    New,
+    Tab(u64),
+    Link(u64, String),
+}
+
 struct Tab {
     id: u64,
     /// Address of an extension's new tab page. Not shown in the address box.
@@ -539,6 +563,8 @@ struct Tab {
     pinned: bool,
     /// Color group, 0 = no group, 1..=6 = color.
     group: u8,
+    /// The container it is in; 0: none.
+    jar: u32,
     /// The page is showing a translation, or is still being translated.
     translated: bool,
     translating: bool,
@@ -560,6 +586,18 @@ struct Tab {
 }
 
 impl Tab {
+    /// Where its website data goes. `private`: the window is a private one.
+    fn keep(&self, private: bool) -> Keep {
+        match self.jar {
+            _ if private || self.burn.is_some() => Keep::Nowhere,
+            0 => Keep::Own,
+            n => Keep::Jar(n),
+        }
+    }
+    /// It has the extensions of the profile. On Windows every container has its own copies of them.
+    pub(super) fn own(&self) -> bool {
+        self.burn.is_none() && (self.jar == 0 || cfg!(not(windows)))
+    }
     fn forget_media(&mut self) {
         self.media = Vec::new();
         self.media_wait = 0;
@@ -675,7 +713,14 @@ pub struct App {
     tabs: Vec<Tab>,
     active: usize,
     next_id: u64,
-    closed: Vec<(String, String)>,
+    /// The address, title, and container of tabs that were closed.
+    closed: Vec<(String, String, u32)>,
+    jars: Jars,
+    /// What the dialog for the name of a container is about.
+    jar_for: Option<JarFor>,
+    jar_at: u32,
+    /// The block lists were unpacked anew, and the profile has not got them yet.
+    new_lists: bool,
     /// Site logos by host, read from disk when first drawn; see `logo`. `None`: this site has no saved logo.
     icons: std::cell::RefCell<HashMap<String, Option<Rc<Image>>>>,
     /// Hosts whose logo has been requested since Gennium was opened.
@@ -921,6 +966,7 @@ impl App {
             active: 0,
             next_id: 1,
             closed: vec![],
+            jars: Jars::default(), jar_for: None, jar_at: 0, new_lists: false,
             icons: Default::default(),
             icons_asked: Default::default(),
             fav_bytes: HashMap::new(),
@@ -1027,12 +1073,16 @@ impl App {
 
     pub fn start(&mut self, url: Option<String>) {
         self.sync_agents();
+        if !self.private {
+            self.jars = load(&self.dir, jar::FILE).unwrap_or_default();
+        }
         let sess = if self.private || !self.set.restore { None } else { load::<Session>(&self.dir, "sesi.json") };
         if let Some(s) = sess {
             for t in &s.tabs {
                 let i = self.add_tab(&t.url, &t.title);
                 self.tabs[i].pinned = t.pinned;
                 self.tabs[i].group = t.group;
+                self.tabs[i].jar = self.jars.get(t.jar).map_or(0, |j| j.id);
             }
             self.groups = s.groups;
             self.active = s.active.min(self.tabs.len().saturating_sub(1));
@@ -1315,7 +1365,7 @@ impl App {
             title: if internal { String::new() } else if title.is_empty() { host_of(url).into() } else { title.into() },
             icon: self.logo(host_of(url)),
             view: None, creating: false, shown: false, err: None, loading: false, back: false, fwd: false,
-            audio: false, muted: false, downloads: 0, seen: Instant::now(), pip: false, burn: None, pinned: false, group: 0,
+            audio: false, muted: false, downloads: 0, seen: Instant::now(), pip: false, burn: None, pinned: false, group: 0, jar: 0,
             translated: false, translating: false, tr_asked: false, climbing: None, plain: false, tidy: 0, zoom_due: false, tidied: None,
             kept: None,
             going: false,
@@ -1379,7 +1429,7 @@ impl App {
         self.tabs[i].creating = true;
         self.tabs[i].loading = true;
         if let Some(env) = &self.env {
-            if let Err(e) = engine::create_view(env, self.hwnd, self.tabs[i].id, self.private || self.tabs[i].burn.is_some()) {
+            if let Err(e) = engine::create_view(env, self.hwnd, self.tabs[i].id, self.tabs[i].keep(self.private)) {
                 self.view_failed(i, &e);
             }
         } else if !self.env_creating {
@@ -1455,6 +1505,7 @@ impl App {
         if want != used {
             Self::store(&self.dir, &mut self.save_warned, &mut self.modals, "setelan-mesin.json", &want);
         }
+        self.wipe_jars();
         engine::create_env(&self.dir, &self.dns_url(), &self.grab, self.lean, self.soft)
     }
 
@@ -1595,17 +1646,133 @@ impl App {
     }
 
     fn open_new(&mut self, url: &str) {
-        self.open_with(url, None);
+        self.open_with(url, None, 0);
     }
 
-    fn open_with(&mut self, url: &str, burn: Option<Instant>) {
+    fn open_with(&mut self, url: &str, burn: Option<Instant>, jar: u32) {
         let i = self.add_tab(url, "");
-        self.tabs[i].burn = burn;
+        (self.tabs[i].burn, self.tabs[i].jar) = (burn, jar);
         // Place it next to the active tab, like other browsers.
         let t = self.tabs.remove(i);
         let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };
         self.tabs.insert(at, t);
         self.activate(at);
+    }
+
+    // ---- containers ----
+
+    pub(super) fn save_jars(&mut self) {
+        if !self.private {
+            Self::store(&self.dir, &mut self.save_warned, &mut self.modals, jar::FILE, &self.jars);
+        }
+    }
+
+    /// Open a new tab, a copy of a tab, or a link in container `jar`; 0: in none.
+    fn open_in(&mut self, what: JarFor, jar: u32) {
+        match what {
+            JarFor::New => {
+                let i = self.add_tab(own!("home"), "");
+                self.tabs[i].jar = jar;
+                self.activate(i);
+            }
+            JarFor::Tab(id) => {
+                if let Some(u) = self.index(id).map(|i| &self.tabs[i]).filter(|t| t.page == Page::Web && t.jar != jar).map(|t| t.url.clone()) {
+                    self.open_with(&u, None, jar);
+                }
+            }
+            JarFor::Link(id, u) if self.may_open(id, &u) => self.open_with(&u, None, jar),
+            JarFor::Link(..) => {}
+        }
+    }
+
+    /// A container was given a name in the dialog: make it, and open in it what it was made for.
+    pub(super) fn named_jar(&mut self, name: &str) {
+        let what = self.jar_for.take();
+        if let Some(id) = self.jars.add(name) {
+            self.save_jars();
+            if let Some(what) = what {
+                self.open_in(what, id);
+            }
+        }
+    }
+
+    /// Bring the extensions and block lists of a container up to date. True: they are not what it had the last time, or its
+    /// data is only now being deleted, so the first page has to wait. `i`: a tab in it.
+    fn dress_jar(&mut self, i: usize, n: u32) -> bool {
+        let now = self.jar_stamp();
+        let Some(j) = self.jars.get_mut(n) else { return false };
+        let old = std::mem::replace(&mut j.seen, now.clone());
+        let fresh = old != now;
+        let gone = old.split(' ').skip(1).map(|e| e.split('@').next().unwrap_or("")).filter(|id| !now.contains(&format!(" {id}@"))).map(String::from).collect();
+        let want = self.exts_on().into_iter().map(|(id, on)| (id.clone(), crate::crx::folder(&self.dir, &id), on)).collect();
+        // It was to be emptied while the engine still used it, and now it is opened again.
+        let late = self.jars.wipe.contains(&n);
+        if let Some(v) = &self.tabs[i].view {
+            if late {
+                v.clear_data();
+            }
+            v.fill_jar(want, gone, fresh);
+        }
+        self.jars.wipe.retain(|w| *w != n);
+        if fresh || late {
+            self.save_jars();
+        }
+        fresh || late
+    }
+
+    /// An extension was added, removed, or switched: the containers that are open follow.
+    pub(super) fn dress_jars(&mut self) {
+        let mut done = Vec::new();
+        for i in 0..self.tabs.len() {
+            if let (Keep::Jar(n), true) = (self.tabs[i].keep(self.private), self.tabs[i].view.is_some()) {
+                if cfg!(windows) && !done.contains(&n) {
+                    self.dress_jar(i, n);
+                    done.push(n);
+                }
+            }
+        }
+    }
+
+    /// Delete the website data of a container.
+    fn empty_jar(&mut self, n: u32) {
+        let open = self.tabs.iter().filter(|t| t.keep(self.private) == Keep::Jar(n)).find_map(|t| t.view.as_ref());
+        if let Some(v) = open {
+            v.clear_data();
+        } else if !engine::empty_jar(self.env.as_ref(), &self.dir, n) {
+            self.jars.later(n);
+        } else if let (Some(j), true) = (self.jars.get_mut(n), cfg!(windows)) {
+            j.seen.clear(); // its extensions were in that folder as well
+        }
+    }
+
+    /// Before the engine starts: what could not be deleted while it ran.
+    fn wipe_jars(&mut self) {
+        if self.jars.wipe.is_empty() || engine::running(&self.dir) {
+            return;
+        }
+        for n in std::mem::take(&mut self.jars.wipe) {
+            self.empty_jar(n);
+        }
+        self.save_jars();
+    }
+
+    /// Close the tabs of a container and delete it with its data.
+    fn drop_jar(&mut self, n: u32) {
+        self.empty_jar(n);
+        if self.tabs.iter().all(|t| t.jar == n) {
+            self.add_tab(own!("home"), "");
+        }
+        while let Some(i) = self.tabs.iter().position(|t| t.jar == n) {
+            self.close(i, true);
+        }
+        self.closed.retain(|c| c.2 != n);
+        self.jars.remove(n);
+        // The pages are only just closing; their folder goes before the next start.
+        if cfg!(windows) {
+            self.jars.later(n);
+        }
+        self.save_jars();
+        self.save_all();
     }
 
     /// Whether the page in this tab may open `to` in another one.
@@ -1620,7 +1787,7 @@ impl App {
         let Some(own) = self.index(from) else { return };
         let i = self.add_tab(url, "");
         let mut t = self.tabs.remove(i);
-        (t.burn, t.opener) = (self.tabs[own].burn, from);
+        (t.burn, t.jar, t.opener) = (self.tabs[own].burn, self.tabs[own].jar, from);
         if !self.tabs[own].agent.is_empty() {
             (t.agent, t.group) = (self.tabs[own].agent.clone(), self.tabs[own].group);
         }
@@ -1696,7 +1863,7 @@ impl App {
         self.dl_guard(Some(self.tabs[i].id));
         let t = self.tabs.remove(i);
         if t.page == Page::Web && t.burn.is_none() {
-            self.closed.push((t.url.clone(), t.title.clone()));
+            self.closed.push((t.url.clone(), t.title.clone(), t.jar));
             if self.closed.len() > 25 {
                 self.closed.remove(0);
             }
@@ -1724,7 +1891,7 @@ impl App {
             std::mem::take(&mut self.tabs).into_iter().partition(|t| t.id != cur && t.downloads == 0 && ids.contains(&t.id));
         self.tabs = kept;
         self.active = self.index(cur).unwrap_or(0);
-        self.closed.extend(gone.iter().filter(|t| t.page == Page::Web && t.burn.is_none()).map(|t| (t.url.clone(), t.title.clone())));
+        self.closed.extend(gone.iter().filter(|t| t.page == Page::Web && t.burn.is_none()).map(|t| (t.url.clone(), t.title.clone(), t.jar)));
         let extra = self.closed.len().saturating_sub(25);
         self.closed.drain(..extra);
     }
@@ -1859,6 +2026,7 @@ impl App {
                     title: t.title.clone(),
                     pinned: t.pinned,
                     group: t.group,
+                    jar: t.jar,
                 })
                 .collect(),
             active: self.tabs[..self.active].iter().filter(|t| t.burn.is_none()).count(),
@@ -2156,10 +2324,10 @@ impl App {
             }
             Ev::OpenTab(id, u) | Ev::OpenBack(id, u) if !self.may_open(id, &u) => {}
             Ev::OpenTab(id, u) => {
-                // Links from a Meteor tab stay in one, with the same time left.
-                let burn = self.index(id).and_then(|i| self.tabs[i].burn);
+                // Links from a Meteor tab stay in one, with the same time left; those from a container stay there.
+                let (burn, jar) = self.index(id).map_or((None, 0), |i| (self.tabs[i].burn, self.tabs[i].jar));
                 let work = self.index(id).map(|i| &self.tabs[i]).filter(|t| !t.agent.is_empty()).map(|t| (t.agent.clone(), t.group));
-                self.open_with(&u, burn);
+                self.open_with(&u, burn, jar);
                 // What an agent opens on a page stays with the agent.
                 if let Some(w) = work {
                     let t = self.cur();
@@ -2278,7 +2446,7 @@ impl App {
                 }
             }
             Ev::NoteForget(origin) => {
-                if let Some(v) = self.tabs.iter().find_map(|t| t.view.as_ref().filter(|_| t.burn.is_none())) {
+                for v in self.tabs.iter().filter(|t| t.burn.is_none()).filter_map(|t| t.view.as_ref()) {
                     v.forget_notes(&origin);
                 }
                 self.set.notes.retain(|o| *o != origin);
@@ -2339,8 +2507,8 @@ impl App {
                 if let Some(i) = self.index(id) {
                     let t = &self.tabs[i];
                     let u = t.page.info().map_or(t.url.clone(), |p| p.1.into());
-                    let burn = t.burn;
-                    self.open_with(&u, burn);
+                    let (burn, jar) = (t.burn, t.jar);
+                    self.open_with(&u, burn, jar);
                 }
             }
             Ev::Mute(id) => {
@@ -2377,6 +2545,28 @@ impl App {
                     self.save_all();
                 }
             }
+            Ev::JarMenu(what) => self.modals.push(Modal::JarMenu(what)),
+            Ev::JarOpen(what, jar) => self.open_in(what, jar),
+            Ev::JarNew(what) => {
+                self.jar_for = Some(what);
+                self.open_name(ui::JAR_NEW, "");
+            }
+            Ev::JarList => self.modals.push(Modal::JarList),
+            Ev::JarOne(id) => self.modals.push(Modal::JarOne(id)),
+            Ev::JarName(id) => {
+                if let Some(name) = self.jars.get(id).map(|j| j.name().to_string()) {
+                    self.jar_at = id;
+                    self.open_name(ui::JAR_NAME, &name);
+                }
+            }
+            Ev::JarColor(id, c) => {
+                if let Some(j) = self.jars.get_mut(id) {
+                    j.color = c;
+                    self.save_jars();
+                }
+            }
+            Ev::JarAsk(id) => self.modals.push(Modal::AskJar(id)),
+            Ev::JarDrop(id) => self.drop_jar(id),
             Ev::NewGroup(id) => {
                 if let Some(i) = self.index(id) {
                     let color = (self.groups.len() % 6) as u8 + 1;
@@ -2480,9 +2670,12 @@ impl App {
                 self.scroll = 0;
                 self.save_all();
             }
-            Ev::ClearData => match self.tabs.iter().filter(|t| t.burn.is_none()).find_map(|t| t.view.as_ref()) {
+            Ev::ClearData => match self.tabs.iter().filter(|t| t.burn.is_none() && t.jar == 0).find_map(|t| t.view.as_ref()) {
                 Some(v) => {
                     v.clear_data();
+                    let all: Vec<u32> = self.jars.list.iter().map(|j| j.id).collect();
+                    all.into_iter().for_each(|id| self.empty_jar(id));
+                    self.save_jars();
                     self.modals.push(Modal::Msg(tr("Cookie, cache, dan data situs dihapus.").into()));
                 }
                 None => self.modals.push(Modal::Msg(tr("Buka satu situs dulu, lalu coba lagi. Mesin web sedang tidak menyala.").into())),
@@ -3063,7 +3256,7 @@ impl App {
                 v.show(false);
                 let t = &mut self.tabs[i];
                 v.mute(t.muted);
-                let normal = t.burn.is_none();
+                let (normal, keep) = (t.own(), t.keep(self.private));
                 let url = t.url.clone();
                 t.creating = false;
                 t.shown = false;
@@ -3080,7 +3273,12 @@ impl App {
                 if cfg!(windows) && lists == Some(None) && self.set.adblock {
                     self.modals.push(Modal::Msg(tr("Iklan tidak diblokir, karena blocker.zip di folder Gennium hilang atau rusak. Pasang ulang Gennium.").into()));
                 }
-                let fresh = lists == Some(Some(true));
+                self.new_lists |= lists == Some(Some(true));
+                let fresh = match keep {
+                    Keep::Jar(n) if cfg!(windows) => self.dress_jar(i, n),
+                    Keep::Nowhere if cfg!(windows) => false,
+                    _ => std::mem::take(&mut self.new_lists),
+                };
                 let t = &mut self.tabs[i];
                 if let Some(v) = &t.view {
                     v.use_blocker(fresh);
@@ -3127,10 +3325,12 @@ impl App {
                 self.tabs[i].burn = Some(self.fuse());
                 self.activate(i);
             }
+            Cmd::Jar if self.private => {}
+            Cmd::Jar => self.modals.push(Modal::JarMenu(JarFor::New)),
             Cmd::CloseTab => self.close(self.active, false),
             Cmd::Reopen => {
-                if let Some((u, _)) = self.closed.pop() {
-                    self.open_new(&u);
+                if let Some((u, _, jar)) = self.closed.pop() {
+                    self.open_with(&u, None, jar);
                 }
             }
             Cmd::NextTab => self.activate((self.active + 1) % n),
@@ -4017,6 +4217,7 @@ impl App {
             }
             Hit::Home => self.command(Cmd::Home),
             Hit::Star => self.command(Cmd::Star),
+            Hit::Jar => self.modals.push(Modal::JarMenu(JarFor::Tab(self.tabs[self.active].id))),
             Hit::Lock => {
                 let t = &self.tabs[self.active];
                 match (&t.view, crate::note::origin(&t.url)) {

@@ -3,6 +3,7 @@
 use crate::app::{post, Ev, ExtEv, May, Share};
 use crate::climb::Way;
 use crate::gfx::Image;
+use crate::jar::Keep;
 use crate::lang::tr;
 use crate::store::host_of;
 use crate::webkit::*;
@@ -82,7 +83,10 @@ pub type Shown = (WebView, RECT);
 
 /// One running engine: where it keeps its data, and what all pages share.
 pub struct World {
+    dir: PathBuf,
     net: NetworkSession,
+    /// Those of the containers that were opened since the engine started. There must never be two for one folder.
+    jars: RefCell<HashMap<u32, NetworkSession>>,
     /// Shared by the private tabs that are open at the same time, and gone with the last of them.
     hidden: glib::WeakRef<NetworkSession>,
     proxy: Option<String>,
@@ -99,7 +103,7 @@ pub struct World {
 /// A page that is about to be made.
 pub struct Blank {
     host: HWND,
-    private: bool,
+    keep: Keep,
 }
 
 impl Blank {
@@ -185,12 +189,7 @@ pub fn create_env(dir: &Path, dns: &str, _grab: &str, _lean: bool, _soft: bool) 
         std::fs::create_dir_all(d).map_err(|x| windows::core::Error::new(x.to_string()))?;
     }
     let text = |p: PathBuf| p.to_string_lossy().into_owned();
-    let net = NetworkSession::new(Some(&text(data.clone())), Some(&text(data.join("cache"))));
-    if let Some(c) = net.cookie_manager() {
-        c.set_persistent_storage(&text(data.join("cookies.sqlite")), wk::CookiePersistentStorage::Sqlite);
-    }
-    dress_net(&net);
-    route(&net, proxy.as_deref());
+    let net = open_net(&data, proxy.as_deref());
     let new = CONTEXT.with_borrow(|c| c.is_none());
     if new {
         // WebKit keeps the processes of sites the user has left, up to four for every gigabyte of memory. It decides this
@@ -209,9 +208,25 @@ pub fn create_env(dir: &Path, dns: &str, _grab: &str, _lean: bool, _soft: bool) 
         });
         CONTEXT.set(Some(c));
     }
-    let env = World { net, hidden: Default::default(), proxy, rules: Default::default(), stand_in: Default::default(), rules_now: Cell::new(0), rules_asked: Cell::new(false), gate: Default::default(), rule_store: wk::UserContentFilterStore::new(&text(rules)) };
+    let env = World { dir: dir.into(), jars: Default::default(), net, hidden: Default::default(), proxy, rules: Default::default(), stand_in: Default::default(), rules_now: Cell::new(0), rules_asked: Cell::new(false), gate: Default::default(), rule_store: wk::UserContentFilterStore::new(&text(rules)) };
     post(Ev::EnvReady(Ok(Rc::new(env))));
     Ok(())
+}
+
+/// A session that keeps its data in the folder `data`.
+fn open_net(data: &Path, proxy: Option<&str>) -> NetworkSession {
+    let text = |p: PathBuf| p.to_string_lossy().into_owned();
+    let net = NetworkSession::new(Some(&text(data.into())), Some(&text(data.join("cache"))));
+    if let Some(c) = net.cookie_manager() {
+        c.set_persistent_storage(&text(data.join("cookies.sqlite")), wk::CookiePersistentStorage::Sqlite);
+    }
+    dress_net(&net);
+    route(&net, proxy);
+    net
+}
+
+fn jar_folder(dir: &Path, n: u32) -> PathBuf {
+    dir.join("situs").join(crate::jar::store(n))
 }
 
 fn dress_net(net: &NetworkSession) {
@@ -222,9 +237,18 @@ fn dress_net(net: &NetworkSession) {
 }
 
 impl World {
-    fn net_for(&self, private: bool) -> NetworkSession {
-        if !private {
-            return self.net.clone();
+    fn net_for(&self, keep: Keep) -> NetworkSession {
+        match keep {
+            Keep::Own => return self.net.clone(),
+            Keep::Nowhere => {}
+            Keep::Jar(n) => {
+                let open = || {
+                    let data = jar_folder(&self.dir, n);
+                    let _ = std::fs::create_dir_all(&data);
+                    open_net(&data, self.proxy.as_deref())
+                };
+                return self.jars.borrow_mut().entry(n).or_insert_with(open).clone();
+            }
         }
         self.hidden.upgrade().unwrap_or_else(|| {
             let n = NetworkSession::new_ephemeral();
@@ -236,9 +260,24 @@ impl World {
     }
 }
 
-pub fn create_view(_env: &Env, host: HWND, id: u64, private: bool) -> Res<()> {
-    post(Ev::ViewReady(id, Ok(Blank { host, private })));
+pub fn create_view(_env: &Env, host: HWND, id: u64, keep: Keep) -> Res<()> {
+    post(Ev::ViewReady(id, Ok(Blank { host, keep })));
     Ok(())
+}
+
+fn empty(net: &NetworkSession) {
+    if let Some(m) = net.website_data_manager() {
+        m.clear(wk::WebsiteDataTypes::all(), glib::TimeSpan(0), gio::Cancellable::NONE, |_| ());
+    }
+}
+
+/// Delete what container `n` has stored.
+pub fn empty_jar(env: Option<&Env>, dir: &Path, n: u32) -> bool {
+    match env.and_then(|e| e.jars.borrow().get(&n).cloned()) {
+        Some(net) => empty(&net),
+        None => drop(std::fs::remove_dir_all(jar_folder(dir, n))),
+    }
+    true
 }
 
 // ---- downloads ----
@@ -500,7 +539,7 @@ struct Under {
 pub struct Inner {
     pub id: u64,
     host: HWND,
-    private: bool,
+    keep: Keep,
     env: Env,
     web: WebView,
     frame: Cell<RECT>,
@@ -641,7 +680,7 @@ fn ask(w: &WebView, js: &str, apart: bool, then: impl FnOnce(Value) + 'static) {
 }
 
 impl Inner {
-    fn new(env: &Env, host: HWND, id: u64, private: bool, from: Option<&WebView>) -> Rc<Self> {
+    fn new(env: &Env, host: HWND, id: u64, keep: Keep, from: Option<&WebView>) -> Rc<Self> {
         let u = UserContentManager::new();
         install(&u);
         u.register_script_message_handler("gennium", Some(WORLD));
@@ -650,10 +689,10 @@ impl Inner {
         // A window a page opened shares its process, and with that its session.
         let web = match from {
             Some(w) => b.related_view(w).build(),
-            None => b.web_context(&CONTEXT.with_borrow(|c| c.clone()).unwrap_or_default()).network_session(&env.net_for(private)).build(),
+            None => b.web_context(&CONTEXT.with_borrow(|c| c.clone()).unwrap_or_default()).network_session(&env.net_for(keep)).build(),
         };
         let i = Rc::new(Inner {
-            id, host, private, env: env.clone(), web, frame: Default::default(), shown: Cell::new(false), ours: Cell::new(false), stopped: Cell::new(0), missing: Default::default(), form: Default::default(),
+            id, host, keep, env: env.clone(), web, frame: Default::default(), shown: Cell::new(false), ours: Cell::new(false), stopped: Cell::new(0), missing: Default::default(), form: Default::default(),
             climb: Default::default(), met: Cell::new(false), broken: Cell::new(false), zoom: Cell::new(1.0), unlit: Default::default(), under: Default::default(), died: Cell::new(None),
             logo: Default::default(), rules_on: Cell::new(0), talk: Default::default(), held: Default::default(), touched: Cell::new(None), typed: Cell::new(true), typed_below: Cell::new(false),
         });
@@ -1198,7 +1237,7 @@ impl Inner {
         if !url.is_empty() && !crate::store::may_open(&self.url(), &url) {
             return None;
         }
-        let inner = Inner::new(&self.env, self.host, OWN_ID, self.private, Some(&self.web));
+        let inner = Inner::new(&self.env, self.host, OWN_ID, self.keep, Some(&self.web));
         let (web, keep, tab) = (inner.web.clone(), RefCell::new(Some(inner)), self.id);
         web.connect_ready_to_show(move |w| {
             let Some(inner) = keep.take() else { return };
@@ -1324,7 +1363,7 @@ fn color(rgb: u32) -> gdk::RGBA {
 
 impl View {
     pub fn new(b: Blank, env: &Env, id: u64) -> Res<Self> {
-        let v = Self { inner: Inner::new(env, b.host, id, b.private, None), suspended: false };
+        let v = Self { inner: Inner::new(env, b.host, id, b.keep, None), suspended: false };
         v.paper(LOOK.get().1);
         Ok(v)
     }
@@ -1545,9 +1584,7 @@ impl View {
     }
     pub fn downloads(&self) {}
     pub fn clear_data(&self) {
-        if let Some(m) = self.inner.web.network_session().and_then(|n| n.website_data_manager()) {
-            m.clear(wk::WebsiteDataTypes::all(), glib::TimeSpan(0), gio::Cancellable::NONE, |_| ());
-        }
+        self.inner.web.network_session().iter().for_each(empty);
     }
     /// Ask where to save the page, as one file with everything in it.
     pub fn save_page(&self) {
@@ -1569,6 +1606,8 @@ impl View {
         let w = self.inner.web.clone();
         host::soon(move || _ = wk::PrintOperation::new(&w).run_dialog(host::main_widget().as_ref()));
     }
+    /// There are no extensions to give to a container.
+    pub fn fill_jar(&self, _want: Vec<(String, PathBuf, bool)>, _gone: Vec<String>, _fresh: bool) {}
     /// WebKitGTK reads extensions, but cannot run them yet.
     pub fn sync_exts(&self, want: Vec<(String, PathBuf, bool, bool)>) {
         for (id, _, on, gone) in want {

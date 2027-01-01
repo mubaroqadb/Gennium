@@ -45,6 +45,7 @@ For anything larger than a small fix, open an issue first so we can agree on the
 | `src/climb.rs`, `src/doh.rs` | HTTPS first, and encrypted DNS |
 | `src/icon.rs`, `src/logo.rs` | Logos of websites, and the locked process that opens them |
 | `src/carbon.rs` | The carbon footprint: the model, and the totals per day |
+| `src/jar.rs` | Containers: tabs with cookies and logins of their own |
 | `src/crx.rs`, `src/ext.rs` | Extensions of the Chrome Web Store |
 | `src/shop.rs`, `src/shop_page.rs`, `extensions/` | The [store](docs/extension-store.md): its catalog, its page, and one file for every extension in it |
 | `src/passwords.rs` | Import of passwords from a CSV file, on Windows |

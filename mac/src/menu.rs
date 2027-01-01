@@ -11,10 +11,10 @@ use windows::host::mtm;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
 /// What an entry does. Its place in this list is the tag of the menu item.
-const DO: [Cmd; 28] = [
+const DO: [Cmd; 29] = [
     Cmd::NewTab, Cmd::Private, Cmd::Burn, Cmd::Reopen, Cmd::CloseTab, Cmd::SavePage, Cmd::Print, Cmd::Reload, Cmd::ZoomIn, Cmd::ZoomOut, Cmd::ZoomReset, Cmd::Reader,
     Cmd::Translate, Cmd::Pip, Cmd::ToggleBar, Cmd::SideTabs, Cmd::Fullscreen, Cmd::Back, Cmd::Forward, Cmd::Home, Cmd::History, Cmd::Star, Cmd::Bookmarks, Cmd::Downloads,
-    Cmd::Extensions, Cmd::NextTab, Cmd::PrevTab, Cmd::Memory,
+    Cmd::Extensions, Cmd::NextTab, Cmd::PrevTab, Cmd::Memory, Cmd::Jar,
 ];
 const SETTINGS: isize = 100;
 const ABOUT: isize = 101;
@@ -158,6 +158,7 @@ impl Hand {
                 cmd("Tab baru", Cmd::NewTab);
                 cmd("Jendela privat", Cmd::Private);
                 cmd("Tab Meteor", Cmd::Burn);
+                cmd("Tab kontainer", Cmd::Jar);
                 line();
                 own("Kotak alamat", ADDRESS, c(VK_L));
                 line();

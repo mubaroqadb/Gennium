@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 /// The SHA-256 of the package, which `tools/filters.py` writes too. It also names the content that is unpacked.
-const SUM: &str = include_str!("../assets/blocker.sha256").trim_ascii_end();
+pub const SUM: &str = include_str!("../assets/blocker.sha256").trim_ascii_end();
 /// Follows from the `key` in the package's manifest.
 pub const ID: &str = "pbeapfaggooeoammikggilmegcfokige";
 

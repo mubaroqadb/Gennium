@@ -3,6 +3,7 @@
 use crate::app::{key_to_cmd, post, Cmd, Ev, ExtEv, May, Share};
 use crate::climb::Way;
 use crate::gfx::Image;
+use crate::jar::Keep;
 use crate::keys;
 use crate::store::{host_of, is_ad_script, is_blocked, AD_SCRIPTS, BLOCKED};
 use std::cell::Cell;
@@ -199,7 +200,7 @@ pub fn create_env(dir: &Path, dns: &str, grab: &str, lean: bool, soft: bool) -> 
     }
 }
 
-pub fn create_view(env: &Env, hwnd: HWND, id: u64, private: bool) -> Res<()> {
+pub fn create_view(env: &Env, hwnd: HWND, id: u64, keep: Keep) -> Res<()> {
     let done = CreateCoreWebView2ControllerCompletedHandler::create(Box::new(move |hr, c| {
         post(Ev::ViewReady(id, hr.and_then(|_| c.ok_or_else(|| E_POINTER.into()))));
         Ok(())
@@ -207,9 +208,28 @@ pub fn create_view(env: &Env, hwnd: HWND, id: u64, private: bool) -> Res<()> {
     unsafe {
         let env10: ICoreWebView2Environment10 = env.cast()?;
         let opts = env10.CreateCoreWebView2ControllerOptions()?;
-        opts.SetIsInPrivateModeEnabled(private)?;
+        opts.SetIsInPrivateModeEnabled(keep == Keep::Nowhere)?;
+        if let Keep::Jar(n) = keep {
+            opts.SetProfileName(&HSTRING::from(crate::jar::store(n)))?;
+        }
         env10.CreateCoreWebView2ControllerWithOptions(hwnd, &opts, &done)
     }
+}
+
+/// Delete what container `n` has stored. False: the engine still uses it, so it has to wait for the next start.
+pub fn empty_jar(_env: Option<&Env>, dir: &Path, n: u32) -> bool {
+    let engine = dir.join("mesin").join("EBWebView");
+    // What an earlier try has left goes first, because it has the name that is needed now.
+    let clear = || jar_folders(&engine, n, ".gone").iter().all(|f| std::fs::remove_dir_all(f).is_ok());
+    // A folder that is still in use cannot be renamed, so nothing is ever deleted by halves.
+    clear() && jar_folders(&engine, n, "").iter().all(|f| std::fs::rename(f, f.with_extension("gone")).is_ok()) && clear()
+}
+
+/// The folders of container `n` with this ending. WebView2 puts "WV2Profile_" before the name that it was given.
+fn jar_folders(engine: &Path, n: u32, end: &str) -> Vec<PathBuf> {
+    let name = crate::jar::store(n) + end;
+    let ours = |f: &str| f.strip_suffix(&*name).is_some_and(|before| before.is_empty() || before.ends_with('_'));
+    std::fs::read_dir(engine).into_iter().flatten().flatten().filter(|f| ours(&f.file_name().to_string_lossy())).map(|f| f.path()).collect()
 }
 
 /// A download held back until the user has chosen where to save it.
@@ -1661,6 +1681,43 @@ impl View {
     }
     /// Match the extensions loaded in the engine with the list (id, folder, on, removed). Extensions that are not
     /// on the list are left alone: they belong to the engine.
+    /// Give a container the extensions of the profile; `want`: id, folder, and whether it is on. `gone`: it had those before.
+    /// `fresh`: some of the folders have changed since then.
+    pub fn fill_jar(&self, want: Vec<(String, PathBuf, bool)>, gone: Vec<String>, fresh: bool) {
+        let Ok(p) = self.web.cast::<ICoreWebView2_13>().and_then(|w| unsafe { w.Profile() }).and_then(|p| p.cast::<ICoreWebView2Profile7>()) else {
+            return;
+        };
+        let q = p.clone();
+        let nothing = || BrowserExtensionEnableCompletedHandler::create(Box::new(|_| Ok(())));
+        let done = ProfileGetBrowserExtensionsCompletedHandler::create(Box::new(move |hr, list| {
+            hr?;
+            let Some(list) = list else { return Ok(()) };
+            let mut n = 0;
+            unsafe { list.Count(&mut n)? };
+            let have: Vec<_> = (0..n).filter_map(|i| unsafe { list.GetValueAtIndex(i) }.ok()).map(|e| (read(|p| unsafe { e.Id(p) }), e)).collect();
+            for (_, e) in have.iter().filter(|h| gone.contains(&h.0)) {
+                let _ = unsafe { e.Remove(&BrowserExtensionRemoveCompletedHandler::create(Box::new(|_| Ok(())))) };
+            }
+            for (id, dir, on) in &want {
+                let on = *on;
+                match have.iter().find(|h| h.0 == *id).filter(|_| !fresh) {
+                    Some((_, e)) if flag(|p| unsafe { e.IsEnabled(p) }) != on => drop(unsafe { e.Enable(on, &nothing()) }),
+                    Some(_) => {}
+                    None => {
+                        let done = ProfileAddBrowserExtensionCompletedHandler::create(Box::new(move |_, e| {
+                            if let (Some(e), false) = (e, on) {
+                                let _ = unsafe { e.Enable(false, &nothing()) };
+                            }
+                            Ok(())
+                        }));
+                        let _ = unsafe { q.AddBrowserExtension(&HSTRING::from(dir.as_path()), &done) };
+                    }
+                }
+            }
+            Ok(())
+        }));
+        let _ = unsafe { p.GetBrowserExtensions(&done) };
+    }
     pub fn sync_exts(&self, want: Vec<(String, PathBuf, bool, bool)>) {
         let Ok(p) = self.web.cast::<ICoreWebView2_13>().and_then(|w| unsafe { w.Profile() }).and_then(|p| p.cast::<ICoreWebView2Profile7>()) else {
             return;
@@ -2525,4 +2582,29 @@ pub fn memory_report(env: Option<&Env>) -> Vec<Share> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_container_leaves_nothing() {
+        let dir = std::env::temp_dir().join(format!("gennium-jar-{}", std::process::id()));
+        let at = |n: &str| dir.join("mesin").join("EBWebView").join(n);
+        let all = ["Default", "WV2Profile_kontainer-1", "WV2Profile_kontainer-1.gone", "WV2Profile_kontainer-11", "WV2Profile_mykontainer-1"];
+        for n in all {
+            std::fs::create_dir_all(at(n).join("Network")).unwrap();
+            std::fs::write(at(n).join("Network").join("Cookies"), n).unwrap();
+        }
+        assert!(empty_jar(None, &dir, 1));
+        assert_eq!(all.map(|n| at(n).exists()), [true, false, false, true, true]);
+        assert!(empty_jar(None, &dir, 1) && empty_jar(None, &dir, 7), "nothing there is fine");
+        // While a file in it is open, all of it stays.
+        let open = std::fs::File::open(at("WV2Profile_kontainer-11").join("Network").join("Cookies")).unwrap();
+        assert!(!empty_jar(None, &dir, 11) && at("WV2Profile_kontainer-11").exists());
+        drop(open);
+        assert!(empty_jar(None, &dir, 11) && !at("WV2Profile_kontainer-11").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

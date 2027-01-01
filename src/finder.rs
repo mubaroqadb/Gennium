@@ -348,6 +348,7 @@ fn glyph(c: Cmd) -> &'static str {
     match c {
         Cmd::NewTab => "\u{E710}",
         Cmd::Burn => "\u{ECAD}",
+        Cmd::Jar => "\u{E7B8}",
         Cmd::CloseTab => "\u{E8BB}",
         Cmd::Reopen => "\u{E7A7}",
         Cmd::NextTab | Cmd::Forward => "\u{E72A}",

@@ -25,6 +25,8 @@ mod gfx;
 mod icon;
 #[path = "../../mac/src/inspeksi.rs"]
 mod inspeksi;
+#[path = "../../src/jar.rs"]
+mod jar;
 #[path = "../../src/keys.rs"]
 #[allow(dead_code)] // some of it only has a use elsewhere
 mod keys;

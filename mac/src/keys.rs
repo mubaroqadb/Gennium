@@ -44,9 +44,10 @@ const fn act(id: &'static str, label: &'static str, cmd: Cmd, main: u32, also: &
     Act { id, label, cmd, main, also }
 }
 
-pub const ACTS: [Act; 22] = [
+pub const ACTS: [Act; 23] = [
     act("new-tab", "Tab baru", Cmd::NewTab, cmd(VK_T), &[cmd(VK_N)]),
     act("ember", "Tab Meteor", Cmd::Burn, cmd_shift(VK_E), &[]),
+    act("container", "Tab kontainer", Cmd::Jar, cmd_shift(VK_OEM_PERIOD), &[]),
     act("close-tab", "Tutup tab", Cmd::CloseTab, cmd(VK_W), &[]),
     act("reopen", "Buka lagi tab tertutup", Cmd::Reopen, cmd_shift(VK_T), &[]),
     act("next-tab", "Tab berikutnya", Cmd::NextTab, REAL | plain(VK_TAB), &[cmd_shift(VK_OEM_6), cmd_alt(VK_RIGHT)]),

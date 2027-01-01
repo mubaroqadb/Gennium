@@ -23,6 +23,8 @@ mod gfx;
 #[path = "../../src/icon.rs"]
 mod icon;
 mod inspeksi;
+#[path = "../../src/jar.rs"]
+mod jar;
 mod keys;
 #[path = "../../src/lang.rs"]
 mod lang;

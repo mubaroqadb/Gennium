@@ -213,6 +213,9 @@ pub struct SavedTab {
     pub pinned: bool,
     #[serde(default)]
     pub group: u8,
+    /// The container it is in; 0: none.
+    #[serde(default)]
+    pub jar: u32,
 }
 
 /// Tab group: color (1..=6), name, and whether it is collapsed.

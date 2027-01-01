@@ -131,7 +131,7 @@ impl App {
         #[cfg(not(windows))]
         if let Some(e) = self.live_exts().map(|(_, e)| e).find(|e| e.id == crx::UBLOCK) {
             let dir = crx::folder(&self.dir, &e.id);
-            let view = self.tabs.iter().filter(|t| t.burn.is_none()).find_map(|t| t.view.as_ref());
+            let view = self.tabs.iter().filter(|t| t.own()).find_map(|t| t.view.as_ref());
             if let (true, Some(v)) = (crx::tune(&dir), view) {
                 v.reload_ext(e.id.clone(), &dir, e.on, true);
             }
@@ -224,6 +224,16 @@ impl App {
         self.live_exts().find(|(_, e)| e.id == id)?.1.icon.as_ref()
     }
 
+    /// The installed ones, and whether they are on.
+    pub(super) fn exts_on(&self) -> Vec<(String, bool)> {
+        self.live_exts().map(|(_, e)| (e.id.clone(), e.on)).collect()
+    }
+
+    /// What a container is given: the block lists, and every extension with its version.
+    pub(super) fn jar_stamp(&self) -> String {
+        self.live_exts().fold(crate::blocker::SUM.to_string(), |s, (_, e)| format!("{s} {}@{}", e.id, e.info.version))
+    }
+
     /// The installed ones, with their index in the list.
     fn live_exts(&self) -> impl Iterator<Item = (usize, &Ext)> {
         self.exts.iter().enumerate().filter(|(_, e)| !e.gone)
@@ -231,10 +241,14 @@ impl App {
 
     /// Match the extensions in the web engine with our list. Needs one running site tab.
     pub(super) fn sync_exts(&mut self) {
-        if self.exts.is_empty() || self.private {
+        if self.private {
             return;
         }
-        let Some(v) = self.tabs.iter().filter(|t| t.burn.is_none()).find_map(|t| t.view.as_ref()) else { return };
+        self.dress_jars();
+        if self.exts.is_empty() {
+            return;
+        }
+        let Some(v) = self.tabs.iter().filter(|t| t.own()).find_map(|t| t.view.as_ref()) else { return };
         self.arm_scripts();
         v.sync_exts(self.exts.iter().map(|e| (e.id.clone(), crx::folder(&self.dir, &e.id), e.on, e.gone)).collect());
         let old = self.has_stale();
@@ -636,7 +650,7 @@ impl App {
         }
         // Without a site tab, the web engine loads it again when the first site is opened (see `sync_exts`), or
         // reads the new folder the next time it starts.
-        let view = self.tabs.iter().filter(|t| t.burn.is_none()).find_map(|t| t.view.as_ref());
+        let view = self.tabs.iter().filter(|t| t.own()).find_map(|t| t.view.as_ref());
         match view {
             Some(v) => v.reload_ext(id.into(), &folder, self.exts[i].on, false),
             None => {
@@ -713,7 +727,7 @@ impl App {
             if !click {
                 let _ = ShowWindow(hwnd, SW_SHOW);
             }
-            if let Err(e) = engine::create_view(&env, hwnd, POP_ID, false) {
+            if let Err(e) = engine::create_view(&env, hwnd, POP_ID, crate::jar::Keep::Own) {
                 self.ext_pop = None;
                 self.modals.push(Modal::Msg(format!("{}\n\n{e}", tr("Halaman tidak bisa dibuka."))));
             }

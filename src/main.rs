@@ -11,6 +11,7 @@ mod engine;
 mod gfx;
 mod icon;
 mod inspeksi;
+mod jar;
 mod keys;
 mod lang;
 mod logo;
