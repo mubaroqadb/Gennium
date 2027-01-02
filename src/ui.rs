@@ -282,13 +282,13 @@ pub(super) fn inset(r: &RECT, d: i32) -> RECT {
     RECT { left: r.left + d, top: r.top + d, right: r.right - d, bottom: r.bottom - d }
 }
 
-pub(super) const TOGGLES: usize = 20;
+pub(super) const TOGGLES: usize = 21;
 
 /// Every switch in the settings, in the order of the numbers used by `toggle_row`.
 pub(super) fn toggles(s: &Settings) -> [bool; TOGGLES] {
     [
         s.adblock, s.bookmark_bar, s.restore, s.live_wall, s.updates, s.side_tabs, s.ram_cache, s.https_first, s.bar_home, s.side_slim, s.compact, s.mark_icons,
-        s.no_autoplay, s.ask_dl, !s.no_gpu, s.web_dark, s.plain_icons, !s.no_notes, !s.no_complete, s.warn_sites,
+        s.no_autoplay, s.ask_dl, !s.no_gpu, s.web_dark, s.plain_icons, !s.no_notes, !s.no_complete, s.warn_sites, !s.no_passwords,
     ]
 }
 
@@ -1722,6 +1722,10 @@ impl App {
                 if cfg!(not(target_os = "linux")) {
                     self.set_toggle(c, f, "Peringatan situs berbahaya", "SmartScreen memeriksa situs dan unduhan, dan untuk itu mengirim data ke Microsoft", 19);
                 }
+                // Only WebView2 has a password manager of its own.
+                if cfg!(windows) {
+                    self.set_toggle(c, f, "Simpan kata sandi", "Matikan jika kamu memakai pengelola kata sandi lain, misalnya KeePassXC", 20);
+                }
                 self.set_toggle(c, f, "Tahan video otomatis", "Video dan suara menunggu sampai kamu mengeklik halamannya", 12);
                 self.set_toggle(c, f, "Notifikasi Windows", "Pesan dari situs yang kamu izinkan, unduhan selesai, dan versi baru", 17);
                 self.set_button(c, f, "Riwayat", &trf("{} halaman tersimpan di komputer ini", &[&self.history.len()]), "Hapus riwayat", 0, false);
@@ -2270,6 +2274,10 @@ impl App {
                 19 => {
                     self.set.warn_sites = !self.set.warn_sites;
                     self.sync_warn();
+                }
+                20 => {
+                    self.set.no_passwords = !self.set.no_passwords;
+                    self.sync_passwords();
                 }
                 4 => self.set.updates = !self.set.updates,
                 _ => {}
@@ -3015,6 +3023,12 @@ impl App {
                     }
                     self.open_ask(t, "Impor", Some(Ev::PassGo(v)), true)
                 }
+                Modal::AskPassGone => self.open_ask(
+                    "Kata sandi yang sudah tersimpan di Gennium tetap diisikan sampai dihapus. Hapus semuanya sekarang? Mesin web dinyalakan ulang dan semua tab dimuat ulang.".into(),
+                    "Hapus",
+                    Some(Ev::PassGone),
+                    true,
+                ),
                 Modal::AskData(m) => self.open_ask(
                     "Bookmark dan riwayat dari berkas ini ditambahkan, dan pengaturanmu diganti dengan isinya. Lanjutkan?".into(),
                     "Impor",

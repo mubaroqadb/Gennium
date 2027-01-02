@@ -320,6 +320,8 @@ pub enum Ev {
     /// Read passwords from an exported file, then add them once the user agrees.
     PassFile(PathBuf),
     PassGo(Vec<crate::passwords::Login>),
+    /// Delete the passwords saved in Gennium.
+    PassGone,
     /// Choose a bookmark file to import, and save the bookmarks to a file.
     ImportFile,
     ExportMarks(PathBuf),
@@ -439,6 +441,7 @@ pub enum Modal {
     ImportFile,
     ImportPass,
     AskPass(Vec<crate::passwords::Login>, usize),
+    AskPassGone,
     ExportMarks,
     ExportData,
     ImportData,
@@ -847,6 +850,8 @@ pub struct App {
     asked: Option<Instant>,
     /// Passwords waiting for the engine to be off.
     pass_in: Option<Vec<crate::passwords::Login>>,
+    /// The saved passwords are to be deleted as soon as the engine is off.
+    pass_out: bool,
     /// Zoom chosen for each site; sites at 100% are not listed.
     zooms: std::collections::BTreeMap<String, f64>,
     exts: Vec<ext::Ext>,
@@ -936,6 +941,7 @@ impl App {
         engine::STILL.set(set.no_autoplay);
         crate::climb::ON.set(set.https_first);
         engine::WARN.set(set.warn_sites);
+        engine::KEEP.set(!set.no_passwords);
         engine::ASK.set(set.ask_dl || set.mister);
         let marks = load(&dir, "bookmark.json").unwrap_or_else(|| {
             [("Wikipedia", "https://www.wikipedia.org/"), ("OpenStreetMap", "https://www.openstreetmap.org/"), ("Internet Archive", "https://archive.org/")]
@@ -970,6 +976,7 @@ impl App {
             walls_all: false,
             history: if private { vec![] } else { load(&dir, "riwayat.json").unwrap_or_default() },
             pass_in: None,
+            pass_out: false,
             zooms: load(&dir, "zoom.json").unwrap_or_default(),
             dir,
             history_dirty: false,
@@ -1478,8 +1485,16 @@ impl App {
         self.env = None;
         self.env_creating = true;
         // New settings are refused while the old engine process is still alive.
+        let dir = self.dir.clone();
         self.ext_job(move || {
             engine::wait_exit(pid, 5000);
+            // Without an open page its process is not known. It ends by itself a moment after the last page.
+            for _ in 0..if pid == 0 { 50 } else { 0 } {
+                if !engine::running(&dir) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
             Some(crate::crx::Msg::EngineOff)
         });
     }
@@ -1501,9 +1516,34 @@ impl App {
         self.modals.push(Modal::Msg(msg));
     }
 
+    /// Delete the saved passwords of the profile and its containers, now that the engine is off.
+    fn drop_passwords(&mut self) {
+        let msg = if engine::running(&self.dir) {
+            "Kata sandi belum dihapus karena mesin web masih dipakai. Tutup jendela privat, lalu coba lagi."
+        } else if crate::passwords::clear(&self.dir.join("mesin").join("EBWebView")) {
+            "Kata sandi yang tersimpan di Gennium sudah dihapus."
+        } else {
+            "Kata sandi gagal dihapus. Tutup Gennium, buka lagi, lalu coba sekali lagi."
+        };
+        self.modals.push(Modal::Msg(tr(msg).into()));
+    }
+
+    /// The switch for the password manager of the web engine.
+    fn sync_passwords(&mut self) {
+        engine::KEEP.set(!self.set.no_passwords);
+        self.tabs.iter().filter_map(|t| t.view.as_ref()).for_each(|v| v.passwords());
+        // The engine goes on filling in what it has.
+        if self.set.no_passwords && !self.private && crate::passwords::any(&self.dir.join("mesin").join("EBWebView")) {
+            self.modals.push(Modal::AskPassGone);
+        }
+    }
+
     pub(super) fn engine_off(&mut self) {
         if let Some(list) = self.pass_in.take() {
             self.add_passwords(list);
+        }
+        if std::mem::take(&mut self.pass_out) {
+            self.drop_passwords();
         }
         if let Err(e) = self.start_env() {
             self.env_failed(&e);
@@ -2785,6 +2825,14 @@ impl App {
                     self.modals.push(Modal::Msg(tr("Tunggu unduhan selesai dulu, lalu coba lagi.").into()));
                 } else {
                     self.pass_in = Some(v);
+                    self.restart_engine();
+                }
+            }
+            Ev::PassGone => {
+                if self.dl_running() {
+                    self.modals.push(Modal::Msg(tr("Tunggu unduhan selesai dulu, lalu coba lagi.").into()));
+                } else {
+                    self.pass_out = true;
                     self.restart_engine();
                 }
             }

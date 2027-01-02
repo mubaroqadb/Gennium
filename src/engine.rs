@@ -27,6 +27,8 @@ thread_local! {
     pub static ASK: Cell<bool> = const { Cell::new(false) };
     /// The web engine warns about dangerous sites. For that it asks Microsoft, or on macOS Google and Apple.
     pub static WARN: Cell<bool> = const { Cell::new(true) };
+    /// Offer to save passwords.
+    pub static KEEP: Cell<bool> = const { Cell::new(true) };
     /// Sites without a dark mode are darkened.
     pub static NIGHT: Cell<bool> = const { Cell::new(false) };
     /// Target language for translation, and whether quick translation of selected text is on.
@@ -1332,11 +1334,8 @@ impl View {
             // The error page of the engine stays on. Gennium covers it with its own for every failure it knows; what is left are
             // the warning of SmartScreen and a page that has crashed. Without it both would be an empty page.
             self.warn();
-            // WebView2's built-in password manager: offer to save credentials and fill them in. Its storage is
-            // encrypted by the web engine (DPAPI) in the profile; private windows still store nothing. if-let
-            // keeps this safe on old WebView2 runtimes.
+            self.passwords();
             if let Ok(s4) = self.web.Settings()?.cast::<ICoreWebView2Settings4>() {
-                let _ = s4.SetIsPasswordAutosaveEnabled(true);
                 let _ = s4.SetIsGeneralAutofillEnabled(true);
             }
             let ua = read(|p| set.UserAgent(p));
@@ -1420,6 +1419,15 @@ impl View {
         // if-let: not in WebView2 runtimes from before 2023.
         if let Ok(s8) = unsafe { self.web.Settings() }.and_then(|s| s.cast::<ICoreWebView2Settings8>()) {
             let _ = unsafe { s8.SetIsReputationCheckingRequired(WARN.get()) };
+        }
+    }
+    /// Follow `KEEP` at once: whether WebView2's own password manager offers to save what is typed. Its storage is
+    /// encrypted by the web engine (DPAPI) in the profile; private windows store nothing either way. What is stored
+    /// already is filled in even when this is off, so switching it off also asks about that; see `passwords::clear`.
+    pub fn passwords(&self) {
+        // if-let: not in old WebView2 runtimes.
+        if let Ok(s4) = unsafe { self.web.Settings() }.and_then(|s| s.cast::<ICoreWebView2Settings4>()) {
+            let _ = unsafe { s4.SetIsPasswordAutosaveEnabled(KEEP.get()) };
         }
     }
     /// Hold back or release autoplay, starting with the next page.

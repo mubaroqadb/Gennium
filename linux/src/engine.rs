@@ -37,6 +37,8 @@ thread_local! {
     pub static ASK: Cell<bool> = const { Cell::new(false) };
     /// Not in use: WebKitGTK does not check for dangerous sites.
     pub static WARN: Cell<bool> = const { Cell::new(true) };
+    /// For Windows; WebKit does not save passwords.
+    pub static KEEP: Cell<bool> = const { Cell::new(true) };
     /// Sites without a dark mode are darkened.
     pub static NIGHT: Cell<bool> = const { Cell::new(false) };
     pub static BLOCK_COUNT: Cell<u64> = const { Cell::new(0) };
@@ -1389,6 +1391,7 @@ impl View {
         self.post_msg(r#"{"__gennium_tr":true,"cmd":"restore"}"#);
     }
     pub fn warn(&self) {}
+    pub fn passwords(&self) {}
     /// Hold back or release autoplay, starting with the next page.
     pub fn still_script(&self) {
         rescript();

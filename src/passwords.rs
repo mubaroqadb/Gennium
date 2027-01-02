@@ -4,7 +4,7 @@
 //! so that filling them in keeps working as with passwords saved in Gennium. The engine must be off while writing.
 //! Gennium never reads passwords out of other browsers: the user exports the file there.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub struct Login {
     /// Scheme, host, and port with a closing slash, for example `https://example.com/`.
@@ -92,6 +92,31 @@ pub fn add(_engine: &Path, _list: &[Login]) -> Option<usize> {
     None
 }
 
+/// The password stores of the profile in `engine` (the `EBWebView` folder) and of its containers. The second name is for
+/// those who sign in to the browser itself, which nobody does in Gennium, so it is empty but there.
+fn stores(engine: &Path) -> Vec<PathBuf> {
+    let all = std::fs::read_dir(engine).into_iter().flatten().flatten().map(|f| f.path());
+    all.flat_map(|f| [f.join("Login Data"), f.join("Login Data For Account")]).filter(|f| f.is_file()).collect()
+}
+
+/// True when passwords are saved there. Read from a copy, because the engine keeps the file locked while it runs. When
+/// that fails, they may be there.
+pub fn any(engine: &Path) -> bool {
+    let sql = "SELECT 1 FROM logins WHERE blacklisted_by_user = 0 LIMIT 1";
+    let tmp = engine.with_extension("tmp");
+    stores(engine).iter().any(|f| crate::shell::with_copy(f, &tmp, |c| crate::shell::query(c, sql, 1)).flatten().is_none_or(|r| !r.is_empty()))
+}
+
+/// Delete all saved passwords, with everything the engine knows about them: whole files, which it makes anew. It has to
+/// be off. False: some are still there.
+pub fn clear(engine: &Path) -> bool {
+    let stays = |f: &&PathBuf| {
+        let _ = std::fs::remove_file(f.with_file_name(format!("{}-journal", f.file_name().unwrap_or_default().to_string_lossy())));
+        std::fs::remove_file(f).is_err()
+    };
+    stores(engine).iter().filter(stays).count() == 0
+}
+
 /// AES-256-GCM in the engine's format: "v10", nonce, encrypted text, tag.
 #[cfg(windows)]
 fn seal(key: &[u8], text: &[u8]) -> Option<Vec<u8>> {
@@ -172,6 +197,23 @@ mod tests {
         assert!(read(b"<html></html>").is_none() && read(b"").is_none() && read(b"url,title\nhttps://a.b,x").is_none());
         assert_eq!(site("https://user:x@a.b/"), Some("https://a.b/".into()));
         assert_eq!(site("https://a'b.c/"), None);
+    }
+
+    #[test]
+    fn clears_every_profile() {
+        let dir = std::env::temp_dir().join(format!("gennium-sandi-{}", std::process::id()));
+        assert!(!any(&dir) && clear(&dir));
+        for f in ["Default/Login Data", "Default/Login Data-journal", "WV2Profile_wadah-1/Login Data", "Default/Cookies"] {
+            let f = dir.join(f);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, "x").unwrap();
+        }
+        // Not a database: better to ask once too often.
+        assert!(any(&dir));
+        assert!(clear(&dir) && !any(&dir));
+        let left: Vec<_> = ["Default/Login Data-journal", "WV2Profile_wadah-1/Login Data", "Default/Cookies"].iter().filter(|f| dir.join(f).exists()).collect();
+        assert_eq!(left, [&"Default/Cookies"]);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[cfg(windows)]

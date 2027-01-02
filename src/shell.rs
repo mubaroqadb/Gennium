@@ -180,7 +180,7 @@ pub fn profile(dir: &Path, tmp: &Path) -> (Option<Vec<Bookmark>>, Vec<Visit>) {
 }
 
 /// Run `f` on a copy of the database, then delete the copy. The latest changes may still be in the `-wal` file.
-fn with_copy<T>(file: &Path, tmp: &Path, f: impl FnOnce(&Path) -> T) -> Option<T> {
+pub fn with_copy<T>(file: &Path, tmp: &Path, f: impl FnOnce(&Path) -> T) -> Option<T> {
     let side = |p: &Path, end: &str| {
         let mut n = p.as_os_str().to_owned();
         n.push(end);

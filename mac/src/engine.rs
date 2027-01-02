@@ -41,6 +41,8 @@ thread_local! {
     pub static ASK: Cell<bool> = const { Cell::new(false) };
     /// The web engine warns about dangerous sites. For that it asks Microsoft, or on macOS Google and Apple.
     pub static WARN: Cell<bool> = const { Cell::new(true) };
+    /// For Windows; WebKit does not save passwords.
+    pub static KEEP: Cell<bool> = const { Cell::new(true) };
     /// Sites without a dark mode are darkened.
     pub static NIGHT: Cell<bool> = const { Cell::new(false) };
     pub static BLOCK_COUNT: Cell<u64> = const { Cell::new(0) };
@@ -1809,6 +1811,7 @@ impl View {
         // SAFETY: on the main thread with a live object.
         unsafe { self.web().configuration().preferences().setFraudulentWebsiteWarningEnabled(WARN.get()) };
     }
+    pub fn passwords(&self) {}
     /// Hold back or release autoplay, starting with the next page.
     pub fn still_script(&self) {
         rescript();

@@ -103,6 +103,8 @@ pub struct Settings {
     pub https_first: bool,
     /// The web engine warns about dangerous sites and downloads; see `engine::WARN`.
     pub warn_sites: bool,
+    /// Gennium does not offer to save passwords, because something else keeps them; see `engine::KEEP`.
+    pub no_passwords: bool,
     /// The address box does not complete site names.
     pub no_complete: bool,
     /// The AI agents that may use Gennium, by the names in `agent::KNOWN`.
@@ -166,6 +168,7 @@ impl Default for Settings {
             search_own: String::new(),
             https_first: true,
             warn_sites: true,
+            no_passwords: false,
             no_complete: false,
             agents: Vec::new(),
             agents_met: Vec::new(),
