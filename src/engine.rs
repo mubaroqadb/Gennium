@@ -2384,7 +2384,8 @@ const scrub=()=>{
 const go=()=>{try{scrub()}catch(e){}};
 go(); document.addEventListener('DOMContentLoaded',go);
 let q=false; const run=()=>{q=false;go()};
-new MutationObserver(()=>{if(!q){q=true;requestAnimationFrame(run)}}).observe(document.documentElement,{childList:true,subtree:true});
+// The document itself: this runs so early that it may have no element yet.
+new MutationObserver(()=>{if(!q){q=true;requestAnimationFrame(run)}}).observe(document,{childList:true,subtree:true});
 }catch(e){}})()"#;
 
 /// Windows version number as reported by Chromium browsers.
